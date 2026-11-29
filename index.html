@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Modello 3D — v4.1-YBOT</title>
+  <title>Modello 3D — v4.2-DEBUGZ</title>
   <script type="importmap">
   {
     "imports": {
@@ -76,6 +76,9 @@
     .mat-btn{padding:3px 8px;font-size:10px;font-weight:600;border-radius:4px;cursor:pointer;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#ccc;user-select:none;}
     .mat-btn.active{background:#008ead;border-color:#008ead;color:#fff;}
     .mat-btn.disabled{opacity:.4;pointer-events:none;}
+    .depth-panel{position:absolute;bottom:28px;left:10px;display:flex;flex-direction:column;gap:4px;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.15);border-radius:6px;padding:6px 8px;font-size:10px;font-weight:600;color:#ccc;}
+    .depth-panel label{display:flex;align-items:center;gap:6px;}
+    .depth-panel input[type=range]{width:90px;}
     .statusbar{background:#fff;border-top:1px solid #aaa;padding:6px 16px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0;}
     .status-item{font-size:12px;font-weight:600;color:#333;}
     #file-input{display:none;}
@@ -103,7 +106,10 @@
   <div class="panel">
     <div class="panel-header">
       <span class="panel-title">Input — video / immagini / webcam</span>
-      <button class="btn-sm" id="btn-aggiungi">+ Aggiungi</button>
+      <div style="display:flex;gap:6px;">
+        <button class="btn-sm" id="btn-overlay">Scheletro: ON</button>
+        <button class="btn-sm" id="btn-aggiungi">+ Aggiungi</button>
+      </div>
     </div>
     <div class="panel-body" id="input-body">
       <div class="drop-zone" id="drop-zone">
@@ -153,8 +159,13 @@
         <div class="vc-btn" id="btn-reset-cam" title="Reset camera">⌂</div>
         <div class="vc-btn" id="btn-reset-pose" title="Posa di riposo">T</div>
         <div class="vc-btn" id="btn-skeleton" title="Mostra ossa">🦴</div>
+        <div class="vc-btn" id="btn-mp3d" title="Mostra punti MediaPipe 3D">MP</div>
       </div>
       <div class="fps-badge" id="fps-badge">0 fps</div>
+      <div class="depth-panel">
+        <label>Profondità Z <input type="range" id="z-scale" min="0" max="1.5" step="0.05" value="1"> <span id="z-val">1.00</span></label>
+        <label><input type="checkbox" id="z-invert"> Inverti Z</label>
+      </div>
       <div class="viewer-hint-3d">sinistro ruota · destro sposta · rotella zoom</div>
       <div class="material-bar">
         <div class="mat-btn active" id="mat-original">Originale</div>
@@ -183,7 +194,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 // ══════════════════════════════════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════════════════════════════════
-const VERSION       = 'v4.1-YBOT';
+const VERSION       = 'v4.2-DEBUGZ';
 // Modello di default; si può cambiare con ?model=Mannequin.glb nell'indirizzo
 const MODEL_URL     = new URLSearchParams(location.search).get('model') || './Ybot.glb';
 const MODEL_NAME    = MODEL_URL.split('/').pop().replace(/\.glb$/i, '');
@@ -195,6 +206,11 @@ const MP_VER        = '0.10.14';
 const MP_MODEL      = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task';
 
 const $ = id => document.getElementById(id);
+
+// Conversione MediaPipe world → Three (y su, z verso la camera),
+// con scala e inversione della profondità regolabili dal pannello.
+let zScale = 1, zSign = 1;
+const toV = p => new THREE.Vector3(p.x, -p.y, -p.z * zScale * zSign);
 $('version-label').textContent = '— ' + VERSION;
 $('tog-manny').textContent = MODEL_NAME;
 $('empty-text').textContent = 'caricamento ' + MODEL_NAME + '...';
@@ -434,8 +450,10 @@ const CONNECTIONS = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23
   [15,17],[15,19],[17,19],[16,18],[16,20],[18,20],[0,7],[0,8]];
 let overlayState = null;
 
+let showOverlay = true;
 function drawOverlay(lm, el){
   overlayState = { lm, el };
+  if (!showOverlay) { const c = $('overlay'); c.getContext('2d').clearRect(0, 0, c.width, c.height); return; }
   const cv = $('overlay'), area = $('preview-area');
   const W = area.clientWidth, H = area.clientHeight;
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
@@ -457,6 +475,11 @@ function clearOverlay(){
   overlayState = null;
   const cv = $('overlay'); cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
 }
+$('btn-overlay').addEventListener('click', () => {
+  showOverlay = !showOverlay;
+  $('btn-overlay').textContent = 'Scheletro: ' + (showOverlay ? 'ON' : 'OFF');
+  if (overlayState) drawOverlay(overlayState.lm, overlayState.el);
+});
 new ResizeObserver(() => { if (overlayState) drawOverlay(overlayState.lm, overlayState.el); }).observe($('preview-area'));
 
 // ══════════════════════════════════════════════════════════════
@@ -498,6 +521,7 @@ function initViewer(){
   const grid = new THREE.GridHelper(10, 40, 0x2a2a66, 0x1a1a44); grid.position.y = 0.002; scene.add(grid);
 
   procGroup = new THREE.Group(); procGroup.visible = false; scene.add(procGroup);
+  scene.add(mp3d);
 
   const resize = () => {
     const w = parent.clientWidth, h = parent.clientHeight;
@@ -677,7 +701,7 @@ function applyPoseMannequin(lm){
   resetPose();
 
   // MediaPipe world: x destra immagine, y giù, z lontano dalla camera → Three: y su, z verso la camera
-  const V = i => new THREE.Vector3(lm[i].x, -lm[i].y, -lm[i].z);
+  const V = i => toV(lm[i]);
   const mid = (a, b) => a.clone().add(b).multiplyScalar(.5);
   const lSh = V(11), rSh = V(12), lEl = V(13), rEl = V(14), lWr = V(15), rWr = V(16);
   const lPi = V(17), rPi = V(18), lIx = V(19), rIx = V(20);
@@ -727,6 +751,7 @@ function applyPose(lm){
   try {
     if (currentMode === 'mannequin') applyPoseMannequin(lm);
     else buildProcMesh(lm);
+    updateMp3d(lm);
     $('viewer-empty').style.display = 'none';
     if (!loopId) $('viewer-hint').textContent = 'posa applicata';
   } catch (e) {
@@ -746,6 +771,39 @@ $('btn-skeleton').addEventListener('click', () => {
   $('btn-skeleton').classList.toggle('active', skelHelper.visible);
 });
 ['original', 'skin', 'wire'].forEach(n => $('mat-' + n).addEventListener('click', () => setMat(n)));
+$('btn-mp3d').addEventListener('click', () => {
+  mp3d.visible = !mp3d.visible;
+  $('btn-mp3d').classList.toggle('active', mp3d.visible);
+  if (lastLm) updateMp3d(lastLm);
+});
+$('z-scale').addEventListener('input', e => {
+  zScale = +e.target.value; $('z-val').textContent = zScale.toFixed(2);
+  if (lastLm) applyPose(lastLm);
+});
+$('z-invert').addEventListener('change', e => { zSign = e.target.checked ? -1 : 1; if (lastLm) applyPose(lastLm); });
+
+// ── Punti MediaPipe 3D (debug): mostra i dati grezzi sovrapposti al modello
+const MP3D_LINKS = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],
+  [23,25],[25,27],[24,26],[26,28],[27,31],[28,32],[7,8],[0,7],[0,8]];
+const mp3d = new THREE.LineSegments(
+  new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(MP3D_LINKS.length * 6), 3)),
+  new THREE.LineBasicMaterial({ color: 0xffdd00, depthTest: false, transparent: true }));
+mp3d.renderOrder = 10; mp3d.visible = false; mp3d.frustumCulled = false;
+
+function updateMp3d(lm){
+  if (!mp3d.visible) return;
+  const pts = lm.map(toV);
+  // allinea il centro dei fianchi MediaPipe all'osso Hips del modello (o a quota 1 m)
+  const hipMid = pts[23].clone().add(pts[24]).multiplyScalar(.5);
+  const anchor = (currentMode === 'mannequin' && B('Hips')) ? wpos(B('Hips')) : new THREE.Vector3(0, 1, 0);
+  const off = anchor.sub(hipMid);
+  const arr = mp3d.geometry.attributes.position.array;
+  MP3D_LINKS.forEach(([a, b], k) => {
+    const pa = pts[a].clone().add(off), pb = pts[b].clone().add(off);
+    arr.set([pa.x, pa.y, pa.z, pb.x, pb.y, pb.z], k * 6);
+  });
+  mp3d.geometry.attributes.position.needsUpdate = true;
+}
 
 function switchMode(mode){
   currentMode = mode;
@@ -818,7 +876,7 @@ function clearProcMesh(){
 
 function buildProcMesh(lm){
   clearProcMesh();
-  const LV = i => new THREE.Vector3(lm[i].x, -lm[i].y, -lm[i].z);
+  const LV = i => toV(lm[i]);
   const midV = (a, b) => new THREE.Vector3().addVectors(a, b).multiplyScalar(.5);
   const lerp = (a, b, t) => new THREE.Vector3().lerpVectors(a, b, t);
   const nose = LV(0), lEar = LV(7), rEar = LV(8);
