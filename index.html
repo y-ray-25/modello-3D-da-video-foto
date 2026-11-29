@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Modello 3D — v4.0-WEB</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{background:#e0e0e0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden;}
+    .topbar{background:#fff;border-bottom:1px solid #aaa;padding:0 16px;height:50px;display:flex;align-items:center;gap:10px;flex-shrink:0;}
+    .logo{font-size:15px;font-weight:700;color:#111;display:flex;align-items:center;gap:8px;}
+    .logo svg{width:22px;height:22px;color:#008ead;}
+    .topbar-sub{color:#444;font-size:12px;}
+    .topbar-right{margin-left:auto;display:flex;gap:8px;align-items:center;}
+    .st-badge{font-size:12px;font-weight:600;color:#111;display:flex;align-items:center;gap:6px;margin-right:8px;}
+    .st-dot{width:8px;height:8px;border-radius:50%;background:#aaa;transition:background .3s;}
+    .st-dot.ok{background:#008ead;}.st-dot.err{background:#c33;}
+    .btn{background:#d4d4d4;border:1.5px solid #888;color:#111;border-radius:6px;padding:6px 14px;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;}
+    .btn:hover{background:#c0c0c0;}
+    .btn.active{background:#c33;border-color:#922;color:#fff;}
+    .btn-primary{background:#008ead;border-color:#006f8a;color:#fff;}
+    .btn-primary:hover{background:#007a99;}
+    .btn-primary:disabled{background:#b0b0b0;border-color:#888;color:#fff;cursor:not-allowed;}
+    .btn-sm{background:#d4d4d4;border:1.5px solid #888;color:#111;border-radius:6px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;}
+    .btn-sm:hover{background:#c0c0c0;}
+    .main{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px;overflow:hidden;min-height:0;}
+    @media (max-width:800px){.main{grid-template-columns:1fr;grid-template-rows:1fr 1fr;}}
+    .panel{background:#fff;border-radius:10px;border:1px solid #aaa;display:flex;flex-direction:column;overflow:hidden;min-height:0;}
+    .panel-header{padding:10px 14px;border-bottom:1px solid #ccc;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;}
+    .panel-title{font-size:13px;font-weight:700;color:#111;}
+    .panel-hint{font-size:12px;font-weight:600;color:#444;}
+    .panel-body{flex:1;display:flex;flex-direction:column;background:#f7f7f7;position:relative;overflow:hidden;min-height:0;}
+    .thumb-bar{display:flex;gap:8px;padding:8px 12px;border-bottom:1px solid #ccc;background:#fff;overflow-x:auto;flex-shrink:0;min-height:72px;align-items:center;}
+    .thumb{width:56px;height:56px;border-radius:6px;border:2px solid #ccc;object-fit:cover;cursor:pointer;flex-shrink:0;background:#ddd;}
+    .thumb.active{border-color:#008ead;}
+    .thumb-add{width:56px;height:56px;border-radius:6px;border:2px dashed #bbb;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;color:#888;font-size:24px;}
+    .thumb-add:hover{border-color:#008ead;color:#008ead;}
+    .drop-zone{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border:2px dashed #bbb;border-radius:10px;margin:12px;cursor:pointer;padding:24px;transition:border-color .2s,background .2s;}
+    .drop-zone:hover,.drop-zone.drag-over{border-color:#008ead;background:#f0fafc;}
+    .drop-icon{width:44px;height:44px;color:#888;}
+    .drop-text{font-size:14px;font-weight:500;color:#333;text-align:center;line-height:1.7;}
+    .drop-text span{color:#008ead;font-weight:700;}
+    .drop-formats{font-size:12px;color:#777;}
+    #media-area{display:none;flex-direction:column;flex:1;overflow:hidden;min-height:0;}
+    #preview-area{flex:1;position:relative;overflow:hidden;min-height:0;}
+    #main-preview,#main-preview-vid{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:8px;display:none;}
+    #overlay{position:absolute;inset:0;pointer-events:none;}
+    .file-info{display:none;position:absolute;top:0;left:0;right:0;background:rgba(0,0,0,.55);padding:5px 12px;font-size:12px;font-weight:600;color:#fff;justify-content:space-between;z-index:2;}
+    .progress-bar-wrap{display:none;position:absolute;bottom:0;left:0;right:0;background:rgba(255,255,255,.95);padding:10px 14px;flex-direction:column;gap:6px;border-top:1px solid #ddd;z-index:3;}
+    .progress-label{font-size:12px;font-weight:600;color:#111;}
+    .progress-track{height:6px;background:#ddd;border-radius:3px;overflow:hidden;}
+    .progress-fill{height:100%;background:#008ead;border-radius:3px;width:0%;transition:width .3s;}
+    #viewer-canvas{width:100%;height:100%;display:block;}
+    .viewer-empty{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;pointer-events:none;}
+    .viewer-empty svg{width:48px;height:48px;color:#555;}
+    .viewer-empty span{font-size:12px;font-weight:600;color:#888;letter-spacing:1px;}
+    .model-toggle{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:none;background:rgba(0,0,0,.45);border-radius:20px;padding:3px;gap:2px;border:1px solid rgba(255,255,255,.15);}
+    .tog-btn{padding:4px 14px;font-size:11px;font-weight:700;border-radius:16px;cursor:pointer;color:rgba(255,255,255,.5);border:none;background:none;transition:all .2s;letter-spacing:.5px;}
+    .tog-btn.active{background:#008ead;color:#fff;}
+    .tog-btn:disabled{opacity:.35;cursor:not-allowed;}
+    .viewer-controls{position:absolute;top:10px;right:10px;display:flex;flex-direction:column;gap:4px;}
+    .vc-btn{width:32px;height:32px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:6px;cursor:pointer;font-size:13px;display:flex;align-items:center;justify-content:center;color:#ccc;user-select:none;}
+    .vc-btn:hover{background:rgba(255,255,255,.22);color:#fff;}
+    .vc-btn.active{background:#008ead;border-color:#008ead;color:#fff;}
+    .fps-badge{position:absolute;top:12px;left:12px;font-size:10px;color:rgba(255,255,255,.5);display:none;}
+    .viewer-hint-3d{position:absolute;bottom:8px;left:10px;font-size:10px;color:rgba(255,255,255,.3);pointer-events:none;}
+    .material-bar{position:absolute;bottom:8px;right:10px;display:flex;gap:4px;}
+    .mat-btn{padding:3px 8px;font-size:10px;font-weight:600;border-radius:4px;cursor:pointer;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#ccc;user-select:none;}
+    .mat-btn.active{background:#008ead;border-color:#008ead;color:#fff;}
+    .mat-btn.disabled{opacity:.4;pointer-events:none;}
+    .statusbar{background:#fff;border-top:1px solid #aaa;padding:6px 16px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0;}
+    .status-item{font-size:12px;font-weight:600;color:#333;}
+    #file-input{display:none;}
+  </style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+      <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
+    </svg>
+    Modello 3D
+  </div>
+  <span class="topbar-sub" id="version-label">—</span>
+  <div class="topbar-right">
+    <div class="st-badge"><div class="st-dot" id="mp-dot"></div><span id="mp-label">AI in attesa</span></div>
+    <button class="btn" id="btn-webcam">📷 Webcam</button>
+    <button class="btn" id="btn-rimuovi">🗑 Rimuovi</button>
+    <button class="btn btn-primary" id="btn-elabora" disabled>▶ Analizza</button>
+  </div>
+</div>
+
+<div class="main">
+  <div class="panel">
+    <div class="panel-header">
+      <span class="panel-title">Input — video / immagini / webcam</span>
+      <button class="btn-sm" id="btn-aggiungi">+ Aggiungi</button>
+    </div>
+    <div class="panel-body" id="input-body">
+      <div class="drop-zone" id="drop-zone">
+        <svg class="drop-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        <div class="drop-text">Trascina qui file<br>oppure <span>clicca per selezionare</span></div>
+        <div class="drop-formats">JPG · PNG · WEBP · MP4 · MOV</div>
+      </div>
+      <div id="media-area">
+        <div class="thumb-bar" id="thumb-bar">
+          <div class="thumb-add" id="thumb-add-btn">+</div>
+        </div>
+        <div id="preview-area">
+          <img id="main-preview" alt="anteprima">
+          <video id="main-preview-vid" controls playsinline muted></video>
+          <canvas id="overlay"></canvas>
+          <div class="file-info" id="file-info"><span id="file-name">—</span><span id="file-size">—</span></div>
+          <div class="progress-bar-wrap" id="progress-wrap">
+            <div class="progress-label" id="progress-label">Caricamento...</div>
+            <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <span class="panel-title">Visualizzatore 3D</span>
+      <span class="panel-hint" id="viewer-hint">caricamento...</span>
+    </div>
+    <div class="panel-body" id="viewer-body" style="background:#0d0d1a;">
+      <canvas id="viewer-canvas"></canvas>
+      <div class="viewer-empty" id="viewer-empty">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
+          <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
+        </svg>
+        <span id="empty-text">caricamento Mannequin...</span>
+      </div>
+      <div class="model-toggle" id="model-toggle">
+        <button class="tog-btn active" id="tog-manny">Mannequin</button>
+        <button class="tog-btn" id="tog-proc">Mesh</button>
+      </div>
+      <div class="viewer-controls">
+        <div class="vc-btn" id="btn-reset-cam" title="Reset camera">⌂</div>
+        <div class="vc-btn" id="btn-reset-pose" title="Posa di riposo">T</div>
+        <div class="vc-btn" id="btn-skeleton" title="Mostra ossa">🦴</div>
+      </div>
+      <div class="fps-badge" id="fps-badge">0 fps</div>
+      <div class="viewer-hint-3d">sinistro ruota · destro sposta · rotella zoom</div>
+      <div class="material-bar">
+        <div class="mat-btn active" id="mat-original">Originale</div>
+        <div class="mat-btn" id="mat-skin">Skin</div>
+        <div class="mat-btn" id="mat-wire">Wire</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="statusbar">
+  <div class="status-item" id="status-source">nessuna sorgente</div>
+  <div class="status-item" id="status-file">nessun file</div>
+  <div class="status-item" id="status-model">—</div>
+</div>
+
+<input type="file" id="file-input" accept="image/*,video/*" multiple>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ══════════════════════════════════════════════════════════════
+//  CONFIG
+// ══════════════════════════════════════════════════════════════
+const VERSION       = 'v4.0-WEB';
+const MODEL_URL     = './Mannequin.glb';
+const TARGET_HEIGHT = 1.75;   // altezza del manichino in metri
+const ANKLE_H       = 0.08;   // altezza osso caviglia da terra (m)
+const TOE_H         = 0.03;   // altezza osso ToeBase da terra (m)
+const SMOOTH        = 0.5;    // 0..1 — peso del nuovo frame nei video (più basso = più liscio)
+const MP_VER        = '0.10.14';
+const MP_MODEL      = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task';
+
+const $ = id => document.getElementById(id);
+$('version-label').textContent = '— ' + VERSION;
+
+// ══════════════════════════════════════════════════════════════
+//  MEDIAPIPE
+// ══════════════════════════════════════════════════════════════
+let mpImg = null, mpVid = null, mpPromise = null;
+
+function setMp(cls, text){ $('mp-dot').className = 'st-dot ' + cls; $('mp-label').textContent = text; }
+
+function initMediaPipe(){
+  if (mpPromise) return mpPromise;
+  mpPromise = (async () => {
+    setMp('', 'caricamento AI...');
+    const { PoseLandmarker, FilesetResolver } =
+      await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/vision_bundle.mjs`);
+    const vision = await FilesetResolver.forVisionTasks(
+      `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/wasm`);
+    const opts = (delegate, runningMode) => ({
+      baseOptions: { modelAssetPath: MP_MODEL, delegate },
+      runningMode, numPoses: 1,
+      minPoseDetectionConfidence: .5, minPosePresenceConfidence: .5, minTrackingConfidence: .5
+    });
+    let lastErr = null;
+    for (const d of ['GPU', 'CPU']) {
+      try {
+        mpImg = await PoseLandmarker.createFromOptions(vision, opts(d, 'IMAGE'));
+        mpVid = await PoseLandmarker.createFromOptions(vision, opts(d, 'VIDEO'));
+        setMp('ok', 'AI pronta (' + d + ')');
+        console.log('[MP] delegate:', d);
+        return;
+      } catch (e) { lastErr = e; console.warn('[MP]', d, e.message); }
+    }
+    throw lastErr || new Error('MediaPipe non disponibile');
+  })();
+  mpPromise.catch(e => { console.error(e); setMp('err', 'AI non disponibile'); mpPromise = null; });
+  return mpPromise;
+}
+
+// ══════════════════════════════════════════════════════════════
+//  INPUT: file, anteprima, webcam
+// ══════════════════════════════════════════════════════════════
+let mediaList = [], activeIdx = -1, camStream = null;
+
+$('file-input').addEventListener('change', function(){ if (this.files?.length) addFiles(this.files); this.value = ''; });
+$('drop-zone').addEventListener('click', () => $('file-input').click());
+$('btn-aggiungi').addEventListener('click', () => $('file-input').click());
+$('thumb-add-btn').addEventListener('click', () => $('file-input').click());
+const inputBody = $('input-body');
+inputBody.addEventListener('dragover', e => { e.preventDefault(); $('drop-zone').classList.add('drag-over'); });
+inputBody.addEventListener('dragleave', () => $('drop-zone').classList.remove('drag-over'));
+inputBody.addEventListener('drop', e => { e.preventDefault(); $('drop-zone').classList.remove('drag-over'); addFiles(e.dataTransfer.files); });
+$('btn-rimuovi').addEventListener('click', resetAll);
+$('btn-elabora').addEventListener('click', avviaAnalisi);
+$('btn-webcam').addEventListener('click', toggleWebcam);
+
+function showMediaArea(show){
+  $('drop-zone').style.display  = show ? 'none' : 'flex';
+  $('media-area').style.display = show ? 'flex' : 'none';
+}
+
+function addFiles(files){
+  for (const f of files) {
+    if (!f.type.startsWith('image/') && !f.type.startsWith('video/')) continue;
+    mediaList.push({ file: f, url: URL.createObjectURL(f), isVideo: f.type.startsWith('video/') });
+    addThumb(mediaList.length - 1);
+  }
+  if (!mediaList.length) return;
+  showMediaArea(true);
+  selectMedia(mediaList.length - 1);
+  $('status-file').textContent = mediaList.length + ' file';
+}
+
+function addThumb(i){
+  const m = mediaList[i];
+  const img = document.createElement('img');
+  img.className = 'thumb'; img.dataset.idx = i;
+  img.addEventListener('click', () => selectMedia(i));
+  if (m.isVideo) {
+    const v = document.createElement('video');
+    v.muted = true; v.preload = 'metadata'; v.src = m.url;
+    v.addEventListener('loadedmetadata', () => { v.currentTime = Math.min(0.1, v.duration || 0); });
+    v.addEventListener('seeked', () => {
+      const c = document.createElement('canvas'); c.width = 56; c.height = 56;
+      c.getContext('2d').drawImage(v, 0, 0, 56, 56); img.src = c.toDataURL();
+      v.removeAttribute('src'); v.load();
+    }, { once: true });
+  } else img.src = m.url;
+  $('thumb-bar').insertBefore(img, $('thumb-add-btn'));
+}
+
+function markThumbs(){
+  document.querySelectorAll('.thumb').forEach(el => el.classList.toggle('active', +el.dataset.idx === activeIdx));
+}
+
+function selectMedia(i){
+  stopLoop(); stopWebcam();
+  activeIdx = i; markThumbs();
+  const m = mediaList[i], img = $('main-preview'), vid = $('main-preview-vid');
+  clearOverlay();
+  if (m.isVideo) {
+    vid.srcObject = null; vid.controls = true; vid.src = m.url;
+    vid.style.display = 'block'; img.style.display = 'none';
+  } else {
+    vid.pause(); vid.removeAttribute('src'); vid.load();
+    img.src = m.url; img.style.display = 'block'; vid.style.display = 'none';
+  }
+  $('file-name').textContent = m.file.name;
+  $('file-size').textContent = (m.file.size / 1024 / 1024).toFixed(1) + ' MB';
+  $('file-info').style.display = 'flex';
+  $('btn-elabora').disabled = false;
+  $('status-source').textContent = m.isVideo ? 'video' : 'immagine';
+}
+
+async function toggleWebcam(){
+  if (camStream) { stopWebcam(); return; }
+  if (!navigator.mediaDevices?.getUserMedia) { alert('Webcam non supportata (serve HTTPS).'); return; }
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  } catch (e) { alert('Webcam non disponibile: ' + e.message); camStream = null; return; }
+  stopLoop();
+  activeIdx = -1; markThumbs(); showMediaArea(true); clearOverlay();
+  const vid = $('main-preview-vid'), img = $('main-preview');
+  vid.removeAttribute('src'); vid.srcObject = camStream; vid.controls = false;
+  vid.style.display = 'block'; img.style.display = 'none';
+  $('file-name').textContent = 'Webcam'; $('file-size').textContent = 'live';
+  $('file-info').style.display = 'flex';
+  $('btn-webcam').classList.add('active'); $('btn-webcam').textContent = '■ Stop webcam';
+  $('status-source').textContent = 'webcam';
+  try { await vid.play(); await initMediaPipe(); } catch (e) { console.error(e); return; }
+  if (camStream) startLoop();
+}
+
+function stopWebcam(){
+  if (!camStream) return;
+  stopLoop();
+  camStream.getTracks().forEach(t => t.stop());
+  camStream = null;
+  const vid = $('main-preview-vid'); vid.srcObject = null; vid.controls = true; vid.style.display = 'none';
+  $('btn-webcam').classList.remove('active'); $('btn-webcam').textContent = '📷 Webcam';
+  $('file-info').style.display = 'none';
+  clearOverlay();
+  if (activeIdx < 0 && !mediaList.length) showMediaArea(false);
+  $('status-source').textContent = 'nessuna sorgente';
+}
+
+function resetAll(){
+  stopLoop(); stopWebcam();
+  mediaList.forEach(m => URL.revokeObjectURL(m.url));
+  mediaList = []; activeIdx = -1;
+  document.querySelectorAll('.thumb').forEach(e => e.remove());
+  const vid = $('main-preview-vid'); vid.pause(); vid.removeAttribute('src'); vid.load(); vid.style.display = 'none';
+  $('main-preview').style.display = 'none';
+  $('file-info').style.display = 'none';
+  showMediaArea(false); clearOverlay();
+  $('btn-elabora').disabled = true;
+  $('status-file').textContent = 'nessun file';
+  $('status-source').textContent = 'nessuna sorgente';
+  lastLm = null;
+  clearProcMesh();
+  if (mannequin) { resetPose(); groundModel(); }
+  $('viewer-hint').textContent = mannequin ? 'Mannequin · pronto' : 'pronto';
+}
+
+async function avviaAnalisi(){
+  if (activeIdx < 0) return;
+  showProgress(true); updateProgress(30, 'Caricamento modello AI...');
+  try { await initMediaPipe(); } catch (e) { showProgress(false); alert('Impossibile caricare MediaPipe: ' + e.message); return; }
+  const m = mediaList[activeIdx];
+  if (m.isVideo) { showProgress(false); startLoop(); return; }
+  updateProgress(70, 'Rilevamento posa...');
+  try {
+    const img = $('main-preview');
+    await img.decode();
+    const r = mpImg.detect(img);
+    showProgress(false);
+    if (!r.worldLandmarks?.length) { clearOverlay(); alert('Nessuna persona rilevata.'); return; }
+    drawOverlay(r.landmarks[0], img);
+    applyPose(r.worldLandmarks[0]);
+  } catch (e) { showProgress(false); console.error(e); alert('Errore: ' + e.message); }
+}
+
+// ── Loop video / webcam ───────────────────────────────────────
+let loopId = null, lastVidTime = -1, lastTs = 0, smoothed = null;
+
+function startLoop(){
+  stopLoop();
+  const vid = $('main-preview-vid');
+  if (!camStream) vid.play().catch(() => {});
+  smoothed = null; lastVidTime = -1;
+  $('fps-badge').style.display = 'block';
+  $('viewer-hint').textContent = camStream ? 'live webcam' : 'live video';
+  let fpsC = 0, fpsT = performance.now();
+  const frame = () => {
+    loopId = requestAnimationFrame(frame);
+    if (vid.readyState < 2 || vid.paused || vid.ended) return;
+    if (vid.currentTime === lastVidTime) return;
+    lastVidTime = vid.currentTime;
+    let ts = performance.now(); if (ts <= lastTs) ts = lastTs + 1; lastTs = ts;
+    let r;
+    try { r = mpVid.detectForVideo(vid, ts); } catch (e) { console.warn('[MP]', e); return; }
+    if (r.worldLandmarks?.length) {
+      drawOverlay(r.landmarks[0], vid);
+      applyPose(smoothLandmarks(r.worldLandmarks[0]));
+    } else clearOverlay();
+    fpsC++;
+    const now = performance.now();
+    if (now - fpsT >= 1000) { $('fps-badge').textContent = fpsC + ' fps'; fpsC = 0; fpsT = now; }
+  };
+  loopId = requestAnimationFrame(frame);
+}
+
+function stopLoop(){
+  if (loopId) { cancelAnimationFrame(loopId); loopId = null; }
+  $('fps-badge').style.display = 'none';
+  const vid = $('main-preview-vid');
+  if (!camStream && vid) vid.pause();
+}
+
+function smoothLandmarks(lm){
+  if (!smoothed) { smoothed = lm.map(p => ({ x: p.x, y: p.y, z: p.z })); return smoothed; }
+  for (let i = 0; i < lm.length; i++) {
+    smoothed[i].x += (lm[i].x - smoothed[i].x) * SMOOTH;
+    smoothed[i].y += (lm[i].y - smoothed[i].y) * SMOOTH;
+    smoothed[i].z += (lm[i].z - smoothed[i].z) * SMOOTH;
+  }
+  return smoothed;
+}
+
+function showProgress(v){ $('progress-wrap').style.display = v ? 'flex' : 'none'; }
+function updateProgress(p, l){ $('progress-fill').style.width = p + '%'; $('progress-label').textContent = l; }
+
+// ── Overlay 2D dello scheletro sull'anteprima ────────────────
+const CONNECTIONS = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],
+  [23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32],
+  [15,17],[15,19],[17,19],[16,18],[16,20],[18,20],[0,7],[0,8]];
+let overlayState = null;
+
+function drawOverlay(lm, el){
+  overlayState = { lm, el };
+  const cv = $('overlay'), area = $('preview-area');
+  const W = area.clientWidth, H = area.clientHeight;
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, W, H);
+  const sw = el.videoWidth || el.naturalWidth, sh = el.videoHeight || el.naturalHeight;
+  if (!sw || !sh) return;
+  const pad = 8, aw = W - 2 * pad, ah = H - 2 * pad;
+  const s = Math.min(aw / sw, ah / sh), ox = pad + (aw - sw * s) / 2, oy = pad + (ah - sh * s) / 2;
+  const P = p => [ox + p.x * sw * s, oy + p.y * sh * s];
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,200,240,.9)';
+  for (const [a, b] of CONNECTIONS) {
+    const [x1, y1] = P(lm[a]), [x2, y2] = P(lm[b]);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  }
+  ctx.fillStyle = '#fff';
+  for (const p of lm) { const [x, y] = P(p); ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill(); }
+}
+function clearOverlay(){
+  overlayState = null;
+  const cv = $('overlay'); cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+}
+new ResizeObserver(() => { if (overlayState) drawOverlay(overlayState.lm, overlayState.el); }).observe($('preview-area'));
+
+// ══════════════════════════════════════════════════════════════
+//  THREE.JS — scena
+// ══════════════════════════════════════════════════════════════
+let scene, camera, renderer, controls, procGroup, skelHelper = null;
+let mannequin = null;
+const originalMaterials = new Map();
+let currentMat = 'original', currentMode = 'mannequin', lastLm = null;
+const skinMat = new THREE.MeshStandardMaterial({ color: 0xc8a882, roughness: .55, metalness: .02 });
+const wireMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff, wireframe: true });
+
+function initViewer(){
+  const canvas = $('viewer-canvas'), parent = $('viewer-body');
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0d0d1a);
+  scene.fog = new THREE.Fog(0x0d0d1a, 8, 25);
+
+  camera = new THREE.PerspectiveCamera(40, 1, 0.05, 100);
+  controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.minDistance = 0.3; controls.maxDistance = 15;
+  resetCamera();
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x223344, 1.2));
+  const key = new THREE.DirectionalLight(0xfff5e0, 2.2);
+  key.position.set(2, 4, 3); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2.5, bottom: -0.5, near: 0.5, far: 12 });
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0x4488ff, 0.6); fill.position.set(-3, 2, -2); scene.add(fill);
+  const rim  = new THREE.DirectionalLight(0xffffff, 0.8); rim.position.set(0, 4, -3);  scene.add(rim);
+
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardMaterial({ color: 0x14142a, roughness: 1 }));
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+  const grid = new THREE.GridHelper(10, 40, 0x2a2a66, 0x1a1a44); grid.position.y = 0.002; scene.add(grid);
+
+  procGroup = new THREE.Group(); procGroup.visible = false; scene.add(procGroup);
+
+  const resize = () => {
+    const w = parent.clientWidth, h = parent.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+  };
+  new ResizeObserver(resize).observe(parent);
+  resize();
+
+  renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+  loadMannequin();
+}
+
+function resetCamera(){
+  controls.target.set(0, 0.9, 0);
+  camera.position.set(0.8, 1.3, 3.6);
+  controls.update();
+}
+
+// ══════════════════════════════════════════════════════════════
+//  MANNEQUIN — caricamento
+// ══════════════════════════════════════════════════════════════
+const boneMap = new Map();          // nome senza prefisso → osso
+const bindQ   = new Map();          // osso → quaternione locale di bind
+const bindW   = {};                 // nome → quaternione world di bind (torso/testa)
+const restFrames = {};              // riferimenti di orientamento a riposo
+
+const tmpV = () => new THREE.Vector3();
+const wpos = b => b.getWorldPosition(tmpV());
+
+function B(name){
+  if (boneMap.has(name)) return boneMap.get(name);
+  let found = null;
+  if (mannequin) mannequin.traverse(o => { if (!found && o.isBone && o.name.endsWith(name)) found = o; });
+  if (found) boneMap.set(name, found);
+  return found;
+}
+
+function loadMannequin(){
+  const draco = new DRACOLoader();
+  draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
+  const loader = new GLTFLoader();
+  loader.setDRACOLoader(draco);
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  loader.load(MODEL_URL,
+    gltf => setupMannequin(gltf.scene),
+    xhr => {
+      const mb = (xhr.loaded / 1048576).toFixed(1);
+      $('empty-text').textContent = xhr.total
+        ? `caricamento Mannequin… ${Math.round(xhr.loaded / xhr.total * 100)}%`
+        : `caricamento Mannequin… ${mb} MB`;
+    },
+    err => {
+      console.warn('[Mannequin] non caricato:', err);
+      $('empty-text').textContent = 'Mannequin.glb non trovato — modalità Mesh';
+      $('tog-manny').disabled = true;
+      $('model-toggle').style.display = 'flex';
+      switchMode('proc');
+    });
+}
+
+function setupMannequin(root){
+  mannequin = root;
+  root.traverse(o => {
+    if (o.isBone) {
+      const clean = o.name.replace(/^mixamorig\d*:?/i, '');
+      if (!boneMap.has(clean)) boneMap.set(clean, o);
+    }
+    if (o.isMesh) {
+      o.frustumCulled = false;      // FIX: la SkinnedMesh spariva avvicinandosi
+      o.castShadow = true;
+      originalMaterials.set(o.uuid, o.material);
+    }
+  });
+  scene.add(root);
+  root.updateMatrixWorld(true);
+  console.log('[Mannequin] ossa trovate:', boneMap.size);
+
+  // ── Scala: dall'altezza reale dello scheletro (testa → piedi)
+  const top = B('HeadTop_End') || B('Head'), lf = B('LeftFoot'), rf = B('RightFoot');
+  if (top && lf && rf) {
+    const feet = wpos(lf).add(wpos(rf)).multiplyScalar(.5);
+    const d = wpos(top).distanceTo(feet);
+    const h = top.name.endsWith('HeadTop_End') ? d / 0.955 : d / 0.84;
+    if (h > 1e-6) root.scale.multiplyScalar(TARGET_HEIGHT / h);
+    root.updateMatrixWorld(true);
+    console.log('[Mannequin] altezza grezza:', h.toFixed(4), '→ scala', root.scale.x.toFixed(4));
+  } else console.warn('[Mannequin] ossa testa/piedi non trovate: scala non calcolata');
+
+  captureBindPose();
+  groundModel();
+
+  // centra in X/Z sui fianchi
+  const hips = B('Hips');
+  if (hips) { const p = wpos(hips); root.position.x -= p.x; root.position.z -= p.z; root.updateMatrixWorld(true); }
+
+  skelHelper = new THREE.SkeletonHelper(root);
+  skelHelper.visible = false; scene.add(skelHelper);
+
+  $('viewer-empty').style.display = 'none';
+  $('model-toggle').style.display = 'flex';
+  $('viewer-hint').textContent = 'Mannequin · pronto';
+  $('status-model').textContent = 'Mannequin GLB';
+}
+
+function frameQuat(x, y){
+  const X = x.clone().normalize();
+  const Y = y.clone().sub(X.clone().multiplyScalar(X.dot(y))).normalize();
+  const Z = new THREE.Vector3().crossVectors(X, Y);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
+}
+
+function captureBindPose(){
+  bindQ.clear();
+  mannequin.traverse(b => { if (b.isBone) bindQ.set(b, b.quaternion.clone()); });
+  for (const n of ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head']) {
+    const b = B(n); if (b) bindW[n] = b.getWorldQuaternion(new THREE.Quaternion());
+  }
+  const g = n => B(n) ? wpos(B(n)) : null;
+  const lUp = g('LeftUpLeg'), rUp = g('RightUpLeg'), lA = g('LeftArm'), rA = g('RightArm');
+  const hips = g('Hips'), spine = g('Spine'), neck = g('Neck'), top = g('HeadTop_End') || g('Head');
+  if (lUp && rUp && hips && neck) restFrames.hips  = frameQuat(lUp.clone().sub(rUp), neck.clone().sub(hips));
+  if (lA && rA && spine && neck)  restFrames.chest = frameQuat(lA.clone().sub(rA), neck.clone().sub(spine));
+  if (lA && rA && neck && top)    restFrames.head  = frameQuat(lA.clone().sub(rA), top.clone().sub(neck));
+  console.log('[RETARGET] bind pose:', bindQ.size, 'ossa; frame:', Object.keys(restFrames).join(', '));
+}
+
+function resetPose(){
+  for (const [b, q] of bindQ) b.quaternion.copy(q);
+  mannequin.updateMatrixWorld(true);
+}
+
+function groundModel(){
+  mannequin.updateMatrixWorld(true);
+  let minY = Infinity;
+  for (const n of ['LeftToeBase', 'RightToeBase']) { const b = B(n); if (b) minY = Math.min(minY, wpos(b).y - TOE_H); }
+  for (const n of ['LeftFoot', 'RightFoot'])       { const b = B(n); if (b) minY = Math.min(minY, wpos(b).y - ANKLE_H); }
+  if (isFinite(minY)) { mannequin.position.y -= minY; mannequin.updateMatrixWorld(true); }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  RETARGETING
+// ══════════════════════════════════════════════════════════════
+
+// Imposta la rotazione world di un osso convertendola in locale
+function setBoneWorldQ(bone, worldQ){
+  const pq = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+  bone.quaternion.copy(pq.invert().multiply(worldQ));
+}
+
+// Ruota l'osso perché punti (verso il figlio) nella direzione from→to.
+// FIX v4: la direzione di riposo viene portata nello spazio del genitore
+// con la quaternione di bind, così è confrontabile con la direzione target.
+function aimBone(name, childName, from, to){
+  const bone = B(name); if (!bone) return;
+  const child = (childName && B(childName)) || bone.children.find(c => c.isBone);
+  if (!child) return;
+  const dir = new THREE.Vector3().subVectors(to, from);
+  if (dir.lengthSq() < 1e-8) return;
+  dir.normalize();
+  const pq = bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const dirParent  = dir.applyQuaternion(pq);
+  const q0 = bindQ.get(bone);
+  const restParent = child.position.clone().normalize().applyQuaternion(q0);
+  const delta = new THREE.Quaternion().setFromUnitVectors(restParent, dirParent);
+  bone.quaternion.copy(q0).premultiply(delta);
+}
+
+// Rotazione world che porta il frame di riposo sul frame misurato
+function frameDelta(rest, x, y){
+  return frameQuat(x, y).multiply(rest.clone().invert());
+}
+
+function applyPoseMannequin(lm){
+  if (!mannequin) return;
+  resetPose();
+
+  // MediaPipe world: x destra immagine, y giù, z lontano dalla camera → Three: y su, z verso la camera
+  const V = i => new THREE.Vector3(lm[i].x, -lm[i].y, -lm[i].z);
+  const mid = (a, b) => a.clone().add(b).multiplyScalar(.5);
+  const lSh = V(11), rSh = V(12), lEl = V(13), rEl = V(14), lWr = V(15), rWr = V(16);
+  const lPi = V(17), rPi = V(18), lIx = V(19), rIx = V(20);
+  const lHi = V(23), rHi = V(24), lKn = V(25), rKn = V(26), lAn = V(27), rAn = V(28);
+  const lFi = V(31), rFi = V(32), lEar = V(7), rEar = V(8);
+  const shMid = mid(lSh, rSh), hiMid = mid(lHi, rHi), earMid = mid(lEar, rEar);
+  const up = shMid.clone().sub(hiMid);
+
+  // ── Bacino, colonna, collo, testa (orientamento completo, torsione inclusa)
+  if (restFrames.hips && restFrames.chest) {
+    const dH = frameDelta(restFrames.hips,  lHi.clone().sub(rHi), up);
+    const dC = frameDelta(restFrames.chest, lSh.clone().sub(rSh), up);
+    const W = (n, d) => { const b = B(n); if (b && bindW[n]) setBoneWorldQ(b, d.clone().multiply(bindW[n])); };
+    const sl = t => new THREE.Quaternion().slerpQuaternions(dH, dC, t);
+    W('Hips', dH);
+    W('Spine', sl(1 / 3));
+    W('Spine1', sl(2 / 3));
+    W('Spine2', dC);
+    if (restFrames.head) {
+      const dHd = frameDelta(restFrames.head, lEar.clone().sub(rEar), earMid.clone().sub(shMid));
+      W('Neck', new THREE.Quaternion().slerpQuaternions(dC, dHd, .5));
+      W('Head', dHd);
+    }
+  }
+
+  // ── Braccia e mani
+  aimBone('LeftArm',      'LeftForeArm',      lSh, lEl);
+  aimBone('LeftForeArm',  'LeftHand',         lEl, lWr);
+  aimBone('LeftHand',     'LeftHandMiddle1',  lWr, mid(lPi, lIx));
+  aimBone('RightArm',     'RightForeArm',     rSh, rEl);
+  aimBone('RightForeArm', 'RightHand',        rEl, rWr);
+  aimBone('RightHand',    'RightHandMiddle1', rWr, mid(rPi, rIx));
+
+  // ── Gambe e piedi
+  aimBone('LeftUpLeg',  'LeftLeg',      lHi, lKn);
+  aimBone('LeftLeg',    'LeftFoot',     lKn, lAn);
+  aimBone('LeftFoot',   'LeftToeBase',  lAn, lFi);
+  aimBone('RightUpLeg', 'RightLeg',     rHi, rKn);
+  aimBone('RightLeg',   'RightFoot',    rKn, rAn);
+  aimBone('RightFoot',  'RightToeBase', rAn, rFi);
+
+  groundModel();
+}
+
+function applyPose(lm){
+  lastLm = lm;
+  try {
+    if (currentMode === 'mannequin') applyPoseMannequin(lm);
+    else buildProcMesh(lm);
+    if (!loopId) $('viewer-hint').textContent = 'posa applicata';
+  } catch (e) {
+    console.error('[applyPose]', e);
+    $('viewer-hint').textContent = 'errore posa (vedi console)';
+  }
+}
+
+// ── Modalità e controlli viewer ───────────────────────────────
+$('tog-manny').addEventListener('click', () => switchMode('mannequin'));
+$('tog-proc').addEventListener('click', () => switchMode('proc'));
+$('btn-reset-cam').addEventListener('click', resetCamera);
+$('btn-reset-pose').addEventListener('click', () => { if (mannequin) { resetPose(); groundModel(); } });
+$('btn-skeleton').addEventListener('click', () => {
+  if (!skelHelper) return;
+  skelHelper.visible = !skelHelper.visible;
+  $('btn-skeleton').classList.toggle('active', skelHelper.visible);
+});
+['original', 'skin', 'wire'].forEach(n => $('mat-' + n).addEventListener('click', () => setMat(n)));
+
+function switchMode(mode){
+  currentMode = mode;
+  $('tog-manny').classList.toggle('active', mode === 'mannequin');
+  $('tog-proc').classList.toggle('active', mode === 'proc');
+  if (mannequin) mannequin.visible = mode === 'mannequin';
+  if (skelHelper) skelHelper.visible = mode === 'mannequin' && $('btn-skeleton').classList.contains('active');
+  procGroup.visible = mode === 'proc';
+  $('viewer-hint').textContent = mode === 'mannequin' ? 'Mannequin GLB' : 'Mesh procedurale';
+  $('status-model').textContent = mode === 'mannequin' ? 'Mannequin' : 'Mesh proc.';
+  $('mat-original').classList.toggle('disabled', mode !== 'mannequin');
+  if (mode === 'proc' && currentMat === 'original') setMat('skin');
+  if (lastLm) applyPose(lastLm);
+}
+
+function setMat(name){
+  currentMat = name;
+  ['original', 'skin', 'wire'].forEach(n => $('mat-' + n).classList.toggle('active', n === name));
+  if (mannequin) mannequin.traverse(c => {
+    if (!c.isMesh) return;
+    c.material = name === 'original' ? originalMaterials.get(c.uuid) : name === 'skin' ? skinMat : wireMat;
+  });
+  procGroup.traverse(c => { if (c.isMesh) c.material = getProcMat(); });
+}
+
+// ══════════════════════════════════════════════════════════════
+//  MESH PROCEDURALE (fallback)
+// ══════════════════════════════════════════════════════════════
+const NS = 14;
+function getProcMat(){ return currentMat === 'wire' ? wireMat : skinMat; }
+
+function tubeMesh(sections){
+  const N = sections.length; if (N < 2) return null;
+  const pos = [], idx = [], frames = [];
+  for (let i = 0; i < N; i++) {
+    const a = sections[Math.max(0, i - 1)].p, b = sections[Math.min(N - 1, i + 1)].p;
+    const t = new THREE.Vector3().subVectors(b, a).normalize();
+    let upv = new THREE.Vector3(0, 1, 0); if (Math.abs(t.dot(upv)) > .9) upv = new THREE.Vector3(1, 0, 0);
+    const n = new THREE.Vector3().crossVectors(t, upv).normalize();
+    const bn = new THREE.Vector3().crossVectors(t, n).normalize();
+    frames.push({ n, b: bn });
+  }
+  for (let i = 0; i < N; i++) {
+    const s = sections[i], f = frames[i];
+    for (let j = 0; j <= NS; j++) {
+      const th = 2 * Math.PI * j / NS, c = Math.cos(th), si = Math.sin(th);
+      pos.push(s.p.x + f.n.x * c * s.rx + f.b.x * si * s.rz,
+               s.p.y + f.n.y * c * s.rx + f.b.y * si * s.rz,
+               s.p.z + f.n.z * c * s.rx + f.b.z * si * s.rz);
+    }
+  }
+  for (let i = 0; i < N - 1; i++) for (let j = 0; j < NS; j++) {
+    const a = i * (NS + 1) + j, b = a + 1, c = (i + 1) * (NS + 1) + j, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, getProcMat()); m.castShadow = true; return m;
+}
+function blob(p, rx, ry, rz){
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), getProcMat());
+  m.scale.set(rx, ry, rz); m.position.copy(p); m.castShadow = true; return m;
+}
+function clearProcMesh(){
+  while (procGroup.children.length) {
+    const c = procGroup.children[0]; procGroup.remove(c); c.geometry?.dispose();
+  }
+}
+
+function buildProcMesh(lm){
+  clearProcMesh();
+  const LV = i => new THREE.Vector3(lm[i].x, -lm[i].y, -lm[i].z);
+  const midV = (a, b) => new THREE.Vector3().addVectors(a, b).multiplyScalar(.5);
+  const lerp = (a, b, t) => new THREE.Vector3().lerpVectors(a, b, t);
+  const nose = LV(0), lEar = LV(7), rEar = LV(8);
+  const lSh = LV(11), rSh = LV(12), lEl = LV(13), rEl = LV(14), lWr = LV(15), rWr = LV(16);
+  const lHi = LV(23), rHi = LV(24), lKn = LV(25), rKn = LV(26), lAn = LV(27), rAn = LV(28);
+  const lFt = LV(31), rFt = LV(32), lPi = LV(17), rPi = LV(18), lTh = LV(19), rTh = LV(20);
+  const all = [nose, lEar, rEar, lSh, rSh, lEl, rEl, lWr, rWr, lHi, rHi, lKn, rKn, lAn, rAn, lFt, rFt, lPi, rPi, lTh, rTh];
+  const hipC = midV(lHi, rHi), ankC = midV(lAn, rAn);
+  const sc = TARGET_HEIGHT * 0.93 / (nose.distanceTo(ankC) || 1);
+  all.forEach(p => p.sub(hipC).multiplyScalar(sc));
+  const minY = Math.min(lAn.y - ANKLE_H, rAn.y - ANKLE_H, lFt.y - TOE_H, rFt.y - TOE_H);
+  all.forEach(p => p.y -= minY);
+
+  const add = o => o && procGroup.add(o);
+  const SW = lSh.distanceTo(rSh), HW = lHi.distanceTo(rHi);
+  const shMid = midV(lSh, rSh), hiMid = midV(lHi, rHi);
+  const hW = lEar.distanceTo(rEar) * .62, earMid = midV(lEar, rEar);
+  add(blob(earMid.clone().add(new THREE.Vector3(0, hW * .08, 0)), hW, hW * 1.22, hW * .88));
+  add(tubeMesh([{ p: shMid.clone().add(new THREE.Vector3(0, SW * .04, 0)), rx: SW * .12, rz: SW * .095 },
+                { p: earMid.clone().add(new THREE.Vector3(0, -hW * .55, 0)), rx: SW * .095, rz: SW * .08 }]));
+  add(tubeMesh([{ p: shMid, rx: SW * .50, rz: SW * .27 }, { p: lerp(shMid, hiMid, .25), rx: SW * .48, rz: SW * .27 },
+                { p: lerp(shMid, hiMid, .55), rx: SW * .38, rz: SW * .22 }, { p: hiMid, rx: HW * .48, rz: SW * .25 }]));
+  add(blob(hiMid, HW * .46, SW * .16, SW * .22));
+  const arm = (sh, el, wr) => tubeMesh([{ p: sh, rx: SW * .13, rz: SW * .11 }, { p: lerp(sh, el, .4), rx: SW * .12, rz: SW * .10 },
+    { p: el, rx: SW * .11, rz: SW * .09 }, { p: lerp(el, wr, .4), rx: SW * .096, rz: SW * .078 }, { p: wr, rx: SW * .075, rz: SW * .062 }]);
+  add(arm(lSh, lEl, lWr)); add(arm(rSh, rEl, rWr));
+  const leg = (hi, kn, an) => tubeMesh([{ p: hi, rx: SW * .175, rz: SW * .155 }, { p: lerp(hi, kn, .35), rx: SW * .168, rz: SW * .145 },
+    { p: kn, rx: SW * .14, rz: SW * .12 }, { p: lerp(kn, an, .35), rx: SW * .12, rz: SW * .10 },
+    { p: lerp(kn, an, .75), rx: SW * .10, rz: SW * .084 }, { p: an, rx: SW * .085, rz: SW * .07 }]);
+  add(leg(lHi, lKn, lAn)); add(leg(rHi, rKn, rAn));
+  const lhC = midV(lWr, midV(lPi, lTh)), rhC = midV(rWr, midV(rPi, rTh));
+  add(tubeMesh([{ p: lWr, rx: SW * .072, rz: SW * .042 }, { p: lhC, rx: SW * .06, rz: SW * .03 }]));
+  add(tubeMesh([{ p: rWr, rx: SW * .072, rz: SW * .042 }, { p: rhC, rx: SW * .06, rz: SW * .03 }]));
+  add(tubeMesh([{ p: lAn, rx: SW * .082, rz: SW * .048 }, { p: lerp(lAn, lFt, .52), rx: SW * .072, rz: SW * .038 }]));
+  add(tubeMesh([{ p: rAn, rx: SW * .082, rz: SW * .048 }, { p: lerp(rAn, rFt, .52), rx: SW * .072, rz: SW * .038 }]));
+}
+
+// ══════════════════════════════════════════════════════════════
+//  AVVIO
+// ══════════════════════════════════════════════════════════════
+initViewer();
+setTimeout(() => initMediaPipe().catch(() => {}), 800);
+</script>
+</body>
+</html>
