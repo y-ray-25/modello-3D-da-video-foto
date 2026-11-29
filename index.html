@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Modello 3D — v4.0-WEB</title>
+  <title>Modello 3D — v4.1-YBOT</title>
   <script type="importmap">
   {
     "imports": {
@@ -143,7 +143,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
           <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
         </svg>
-        <span id="empty-text">caricamento Mannequin...</span>
+        <span id="empty-text">caricamento modello...</span>
       </div>
       <div class="model-toggle" id="model-toggle">
         <button class="tog-btn active" id="tog-manny">Mannequin</button>
@@ -183,8 +183,10 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 // ══════════════════════════════════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════════════════════════════════
-const VERSION       = 'v4.0-WEB';
-const MODEL_URL     = './Mannequin.glb';
+const VERSION       = 'v4.1-YBOT';
+// Modello di default; si può cambiare con ?model=Mannequin.glb nell'indirizzo
+const MODEL_URL     = new URLSearchParams(location.search).get('model') || './Ybot.glb';
+const MODEL_NAME    = MODEL_URL.split('/').pop().replace(/\.glb$/i, '');
 const TARGET_HEIGHT = 1.75;   // altezza del manichino in metri
 const ANKLE_H       = 0.08;   // altezza osso caviglia da terra (m)
 const TOE_H         = 0.03;   // altezza osso ToeBase da terra (m)
@@ -194,6 +196,8 @@ const MP_MODEL      = 'https://storage.googleapis.com/mediapipe-models/pose_land
 
 const $ = id => document.getElementById(id);
 $('version-label').textContent = '— ' + VERSION;
+$('tog-manny').textContent = MODEL_NAME;
+$('empty-text').textContent = 'caricamento ' + MODEL_NAME + '...';
 
 // ══════════════════════════════════════════════════════════════
 //  MEDIAPIPE
@@ -353,7 +357,7 @@ function resetAll(){
   lastLm = null;
   clearProcMesh();
   if (mannequin) { resetPose(); groundModel(); }
-  $('viewer-hint').textContent = mannequin ? 'Mannequin · pronto' : 'pronto';
+  $('viewer-hint').textContent = mannequin ? MODEL_NAME + ' · pronto' : 'pronto';
 }
 
 async function avviaAnalisi(){
@@ -544,12 +548,12 @@ function loadMannequin(){
     xhr => {
       const mb = (xhr.loaded / 1048576).toFixed(1);
       $('empty-text').textContent = xhr.total
-        ? `caricamento Mannequin… ${Math.round(xhr.loaded / xhr.total * 100)}%`
-        : `caricamento Mannequin… ${mb} MB`;
+        ? `caricamento ${MODEL_NAME}… ${Math.round(xhr.loaded / xhr.total * 100)}%`
+        : `caricamento ${MODEL_NAME}… ${mb} MB`;
     },
     err => {
       console.warn('[Mannequin] non caricato:', err);
-      $('empty-text').textContent = 'Mannequin.glb non trovato — modalità Mesh';
+      $('empty-text').textContent = MODEL_NAME + '.glb non trovato — modalità Mesh';
       $('tog-manny').disabled = true;
       $('model-toggle').style.display = 'flex';
       switchMode('proc');
@@ -596,8 +600,8 @@ function setupMannequin(root){
 
   $('viewer-empty').style.display = 'none';
   $('model-toggle').style.display = 'flex';
-  $('viewer-hint').textContent = 'Mannequin · pronto';
-  $('status-model').textContent = 'Mannequin GLB';
+  $('viewer-hint').textContent = MODEL_NAME + ' · pronto';
+  $('status-model').textContent = MODEL_NAME + ' GLB';
 }
 
 function frameQuat(x, y){
@@ -723,6 +727,7 @@ function applyPose(lm){
   try {
     if (currentMode === 'mannequin') applyPoseMannequin(lm);
     else buildProcMesh(lm);
+    $('viewer-empty').style.display = 'none';
     if (!loopId) $('viewer-hint').textContent = 'posa applicata';
   } catch (e) {
     console.error('[applyPose]', e);
@@ -749,8 +754,8 @@ function switchMode(mode){
   if (mannequin) mannequin.visible = mode === 'mannequin';
   if (skelHelper) skelHelper.visible = mode === 'mannequin' && $('btn-skeleton').classList.contains('active');
   procGroup.visible = mode === 'proc';
-  $('viewer-hint').textContent = mode === 'mannequin' ? 'Mannequin GLB' : 'Mesh procedurale';
-  $('status-model').textContent = mode === 'mannequin' ? 'Mannequin' : 'Mesh proc.';
+  $('viewer-hint').textContent = mode === 'mannequin' ? MODEL_NAME + ' GLB' : 'Mesh procedurale';
+  $('status-model').textContent = mode === 'mannequin' ? MODEL_NAME : 'Mesh proc.';
   $('mat-original').classList.toggle('disabled', mode !== 'mannequin');
   if (mode === 'proc' && currentMat === 'original') setMat('skin');
   if (lastLm) applyPose(lastLm);
