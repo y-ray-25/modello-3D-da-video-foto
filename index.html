@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Modello 3D — v4.2-DEBUGZ</title>
+  <title>Modello 3D — v4.3-TESTA-PIEDI</title>
   <script type="importmap">
   {
     "imports": {
@@ -163,7 +163,7 @@
       </div>
       <div class="fps-badge" id="fps-badge">0 fps</div>
       <div class="depth-panel">
-        <label>Profondità Z <input type="range" id="z-scale" min="0" max="1.5" step="0.05" value="1"> <span id="z-val">1.00</span></label>
+        <label>Profondità corpo <input type="range" id="z-scale" min="0" max="1.5" step="0.05" value="0.25"> <span id="z-val">0.25</span></label>
         <label><input type="checkbox" id="z-invert"> Inverti Z</label>
       </div>
       <div class="viewer-hint-3d">sinistro ruota · destro sposta · rotella zoom</div>
@@ -194,14 +194,15 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 // ══════════════════════════════════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════════════════════════════════
-const VERSION       = 'v4.2-DEBUGZ';
+const VERSION       = 'v4.3-TESTA-PIEDI';
 // Modello di default; si può cambiare con ?model=Mannequin.glb nell'indirizzo
 const MODEL_URL     = new URLSearchParams(location.search).get('model') || './Ybot.glb';
 const MODEL_NAME    = MODEL_URL.split('/').pop().replace(/\.glb$/i, '');
 const TARGET_HEIGHT = 1.75;   // altezza del manichino in metri
 const ANKLE_H       = 0.08;   // altezza osso caviglia da terra (m)
 const TOE_H         = 0.03;   // altezza osso ToeBase da terra (m)
-const SMOOTH        = 0.5;    // 0..1 — peso del nuovo frame nei video (più basso = più liscio)
+const SMOOTH        = 0.5;
+const HEAD_PITCH    = 0.25;   // rad: il naso sta un po' sotto la linea delle orecchie, compensa    // 0..1 — peso del nuovo frame nei video (più basso = più liscio)
 const MP_VER        = '0.10.14';
 const MP_MODEL      = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task';
 
@@ -209,8 +210,9 @@ const $ = id => document.getElementById(id);
 
 // Conversione MediaPipe world → Three (y su, z verso la camera),
 // con scala e inversione della profondità regolabili dal pannello.
-let zScale = 1, zSign = 1;
-const toV = p => new THREE.Vector3(p.x, -p.y, -p.z * zScale * zSign);
+let zScale = 0.25, zSign = 1;
+const toV    = p => new THREE.Vector3(p.x, -p.y, -p.z * zScale * zSign); // busto e arti
+const toVraw = p => new THREE.Vector3(p.x, -p.y, -p.z * zSign);          // testa e piedi: profondità piena
 $('version-label').textContent = '— ' + VERSION;
 $('tog-manny').textContent = MODEL_NAME;
 $('empty-text').textContent = 'caricamento ' + MODEL_NAME + '...';
@@ -635,6 +637,14 @@ function frameQuat(x, y){
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
 }
 
+// Frame con X dato e Z (avanti) approssimato
+function frameQuatXZ(x, zApprox){
+  const X = x.clone().normalize();
+  const Y = new THREE.Vector3().crossVectors(zApprox, X).normalize();
+  const Z = new THREE.Vector3().crossVectors(X, Y);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
+}
+
 function captureBindPose(){
   bindQ.clear();
   mannequin.traverse(b => { if (b.isBone) bindQ.set(b, b.quaternion.clone()); });
@@ -720,8 +730,13 @@ function applyPoseMannequin(lm){
     W('Spine', sl(1 / 3));
     W('Spine1', sl(2 / 3));
     W('Spine2', dC);
-    if (restFrames.head) {
-      const dHd = frameDelta(restFrames.head, lEar.clone().sub(rEar), earMid.clone().sub(shMid));
+    {
+      // Testa: asse sinistra-destra dalle orecchie, "avanti" dal naso (profondità piena)
+      const R = i => toVraw(lm[i]);
+      const eL = R(7), eR = R(8), eM = eL.clone().add(eR).multiplyScalar(.5);
+      const qHead = frameQuatXZ(eL.clone().sub(eR), R(0).sub(eM))
+        .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -HEAD_PITCH));
+      const dHd = qHead.multiply(restFrames.chest.clone().invert());
       W('Neck', new THREE.Quaternion().slerpQuaternions(dC, dHd, .5));
       W('Head', dHd);
     }
@@ -738,10 +753,10 @@ function applyPoseMannequin(lm){
   // ── Gambe e piedi
   aimBone('LeftUpLeg',  'LeftLeg',      lHi, lKn);
   aimBone('LeftLeg',    'LeftFoot',     lKn, lAn);
-  aimBone('LeftFoot',   'LeftToeBase',  lAn, lFi);
+  aimBone('LeftFoot',   'LeftToeBase',  toVraw(lm[27]), toVraw(lm[31]));
   aimBone('RightUpLeg', 'RightLeg',     rHi, rKn);
   aimBone('RightLeg',   'RightFoot',    rKn, rAn);
-  aimBone('RightFoot',  'RightToeBase', rAn, rFi);
+  aimBone('RightFoot',  'RightToeBase', toVraw(lm[28]), toVraw(lm[32]));
 
   groundModel();
 }
