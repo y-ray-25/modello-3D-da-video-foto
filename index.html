@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Modello 3D — v4.3-TESTA-PIEDI</title>
+  <title>Modello 3D — v4.4-BUSTO</title>
   <script type="importmap">
   {
     "imports": {
@@ -194,7 +194,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 // ══════════════════════════════════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════════════════════════════════
-const VERSION       = 'v4.3-TESTA-PIEDI';
+const VERSION       = 'v4.4-BUSTO';
 // Modello di default; si può cambiare con ?model=Mannequin.glb nell'indirizzo
 const MODEL_URL     = new URLSearchParams(location.search).get('model') || './Ybot.glb';
 const MODEL_NAME    = MODEL_URL.split('/').pop().replace(/\.glb$/i, '');
@@ -211,8 +211,23 @@ const $ = id => document.getElementById(id);
 // Conversione MediaPipe world → Three (y su, z verso la camera),
 // con scala e inversione della profondità regolabili dal pannello.
 let zScale = 0.25, zSign = 1;
-const toV    = p => new THREE.Vector3(p.x, -p.y, -p.z * zScale * zSign); // busto e arti
-const toVraw = p => new THREE.Vector3(p.x, -p.y, -p.z * zSign);          // testa e piedi: profondità piena
+const toVraw = p => new THREE.Vector3(p.x, -p.y, -p.z * zSign);   // profondità piena
+
+// Riduce la profondità "avanti/indietro" RISPETTO AL CORPO (non alla camera):
+// l'inclinazione in avanti viene smorzata, ma le rotazioni del busto restano intere.
+// Restituisce P (profondità piena: testa, piedi) e V (smorzata: busto, arti).
+function bodyPoints(lm){
+  const P = lm.map(toVraw);
+  const hipC = P[23].clone().add(P[24]).multiplyScalar(.5);
+  const X = P[23].clone().sub(P[24]).add(P[11].clone().sub(P[12]));
+  X.y = 0;
+  if (X.lengthSq() < 1e-8) return { P, V: P.map(p => p.clone()) };
+  X.normalize();
+  const F = new THREE.Vector3().crossVectors(X, new THREE.Vector3(0, 1, 0)); // avanti della persona
+  const k = 1 - zScale;
+  const V = P.map(p => p.clone().addScaledVector(F, -p.clone().sub(hipC).dot(F) * k));
+  return { P, V };
+}
 $('version-label').textContent = '— ' + VERSION;
 $('tog-manny').textContent = MODEL_NAME;
 $('empty-text').textContent = 'caricamento ' + MODEL_NAME + '...';
@@ -711,7 +726,8 @@ function applyPoseMannequin(lm){
   resetPose();
 
   // MediaPipe world: x destra immagine, y giù, z lontano dalla camera → Three: y su, z verso la camera
-  const V = i => toV(lm[i]);
+  const BP = bodyPoints(lm);
+  const V = i => BP.V[i].clone();
   const mid = (a, b) => a.clone().add(b).multiplyScalar(.5);
   const lSh = V(11), rSh = V(12), lEl = V(13), rEl = V(14), lWr = V(15), rWr = V(16);
   const lPi = V(17), rPi = V(18), lIx = V(19), rIx = V(20);
@@ -732,7 +748,7 @@ function applyPoseMannequin(lm){
     W('Spine2', dC);
     {
       // Testa: asse sinistra-destra dalle orecchie, "avanti" dal naso (profondità piena)
-      const R = i => toVraw(lm[i]);
+      const R = i => BP.P[i].clone();
       const eL = R(7), eR = R(8), eM = eL.clone().add(eR).multiplyScalar(.5);
       const qHead = frameQuatXZ(eL.clone().sub(eR), R(0).sub(eM))
         .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -HEAD_PITCH));
@@ -753,10 +769,10 @@ function applyPoseMannequin(lm){
   // ── Gambe e piedi
   aimBone('LeftUpLeg',  'LeftLeg',      lHi, lKn);
   aimBone('LeftLeg',    'LeftFoot',     lKn, lAn);
-  aimBone('LeftFoot',   'LeftToeBase',  toVraw(lm[27]), toVraw(lm[31]));
+  aimBone('LeftFoot',   'LeftToeBase',  BP.P[27], BP.P[31]);
   aimBone('RightUpLeg', 'RightLeg',     rHi, rKn);
   aimBone('RightLeg',   'RightFoot',    rKn, rAn);
-  aimBone('RightFoot',  'RightToeBase', toVraw(lm[28]), toVraw(lm[32]));
+  aimBone('RightFoot',  'RightToeBase', BP.P[28], BP.P[32]);
 
   groundModel();
 }
@@ -807,7 +823,7 @@ mp3d.renderOrder = 10; mp3d.visible = false; mp3d.frustumCulled = false;
 
 function updateMp3d(lm){
   if (!mp3d.visible) return;
-  const pts = lm.map(toV);
+  const pts = bodyPoints(lm).V;
   // allinea il centro dei fianchi MediaPipe all'osso Hips del modello (o a quota 1 m)
   const hipMid = pts[23].clone().add(pts[24]).multiplyScalar(.5);
   const anchor = (currentMode === 'mannequin' && B('Hips')) ? wpos(B('Hips')) : new THREE.Vector3(0, 1, 0);
@@ -891,7 +907,8 @@ function clearProcMesh(){
 
 function buildProcMesh(lm){
   clearProcMesh();
-  const LV = i => toV(lm[i]);
+  const BPV = bodyPoints(lm).V;
+  const LV = i => BPV[i].clone();
   const midV = (a, b) => new THREE.Vector3().addVectors(a, b).multiplyScalar(.5);
   const lerp = (a, b, t) => new THREE.Vector3().lerpVectors(a, b, t);
   const nose = LV(0), lEar = LV(7), rEar = LV(8);
