@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Modello 3D — v4.5-ROT2D-OPZIONALE</title>
+  <title>Modello 3D — v4.6-PROFILO</title>
   <script type="importmap">
   {
     "imports": {
@@ -165,7 +165,7 @@
       <div class="depth-panel">
         <label>Profondità corpo <input type="range" id="z-scale" min="0" max="1.5" step="0.05" value="0.25"> <span id="z-val">0.25</span></label>
         <label><input type="checkbox" id="z-invert"> Inverti Z</label>
-        <label><input type="checkbox" id="yaw-fix"> Rotazione da 2D</label>
+        <label><input type="checkbox" id="yaw-fix" checked> Correggi profilo da 2D</label>
       </div>
       <div class="viewer-hint-3d">sinistro ruota · destro sposta · rotella zoom</div>
       <div class="material-bar">
@@ -195,7 +195,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 // ══════════════════════════════════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════════════════════════════════
-const VERSION       = 'v4.5-ROT2D-OPZIONALE';
+const VERSION       = 'v4.6-PROFILO';
 // Modello di default; si può cambiare con ?model=Mannequin.glb nell'indirizzo
 const MODEL_URL     = new URLSearchParams(location.search).get('model') || './Ybot.glb';
 const MODEL_NAME    = MODEL_URL.split('/').pop().replace(/\.glb$/i, '');
@@ -219,7 +219,7 @@ const toVraw = p => new THREE.Vector3(p.x, -p.y, -p.z * zSign);   // profondità
 // l'inclinazione in avanti viene smorzata, ma le rotazioni del busto restano intere.
 // Restituisce P (profondità piena: testa, piedi) e V (smorzata: busto, arti).
 // Info 2D dell'ultimo frame: { l2: landmark normalizzati, aspect: larghezza/altezza }
-let lastInfo = null, yawFix = false, lastYawDbg = '';
+let lastInfo = null, yawFix = true, lastYawDbg = '';
 
 // Rotazione del corpo attorno alla verticale stimata dallo scheletro 2D.
 // 0 = guarda la camera, +90° = guarda verso destra nell'immagine.
@@ -244,7 +244,8 @@ function bodyPoints(lm){
     const Xr = P[23].clone().sub(P[24]).add(P[11].clone().sub(P[12]));
     const yawMp = Math.atan2(-Xr.z, Xr.x);
     const yaw2 = yawFrom2D(lastInfo.l2, lastInfo.aspect, yawMp);
-    if (yaw2 !== null) {
+    // la stima 2D è affidabile solo vicino al profilo (spalle quasi sovrapposte): fuori da 70°–110° si tiene MediaPipe
+    if (yaw2 !== null && Math.abs(yaw2) > 1.22 && Math.abs(yaw2) < 1.92) {
       let d = yaw2 - yawMp; d = Math.atan2(Math.sin(d), Math.cos(d));
       const Y = new THREE.Vector3(0, 1, 0);
       P.forEach(p => p.sub(hipC).applyAxisAngle(Y, d).add(hipC));
