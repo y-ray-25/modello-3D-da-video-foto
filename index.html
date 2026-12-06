@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Modello 3D — v4.4-BUSTO</title>
+  <title>Modello 3D — v4.5-ROT2D-OPZIONALE</title>
   <script type="importmap">
   {
     "imports": {
@@ -165,6 +165,7 @@
       <div class="depth-panel">
         <label>Profondità corpo <input type="range" id="z-scale" min="0" max="1.5" step="0.05" value="0.25"> <span id="z-val">0.25</span></label>
         <label><input type="checkbox" id="z-invert"> Inverti Z</label>
+        <label><input type="checkbox" id="yaw-fix"> Rotazione da 2D</label>
       </div>
       <div class="viewer-hint-3d">sinistro ruota · destro sposta · rotella zoom</div>
       <div class="material-bar">
@@ -194,7 +195,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 // ══════════════════════════════════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════════════════════════════════
-const VERSION       = 'v4.4-BUSTO';
+const VERSION       = 'v4.5-ROT2D-OPZIONALE';
 // Modello di default; si può cambiare con ?model=Mannequin.glb nell'indirizzo
 const MODEL_URL     = new URLSearchParams(location.search).get('model') || './Ybot.glb';
 const MODEL_NAME    = MODEL_URL.split('/').pop().replace(/\.glb$/i, '');
@@ -202,6 +203,7 @@ const TARGET_HEIGHT = 1.75;   // altezza del manichino in metri
 const ANKLE_H       = 0.08;   // altezza osso caviglia da terra (m)
 const TOE_H         = 0.03;   // altezza osso ToeBase da terra (m)
 const SMOOTH        = 0.5;
+const SHOULDER_RATIO = 0.77; // larghezza spalle / altezza busto in 2D, persona frontale (misurato)
 const HEAD_PITCH    = 0.25;   // rad: il naso sta un po' sotto la linea delle orecchie, compensa    // 0..1 — peso del nuovo frame nei video (più basso = più liscio)
 const MP_VER        = '0.10.14';
 const MP_MODEL      = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task';
@@ -216,9 +218,39 @@ const toVraw = p => new THREE.Vector3(p.x, -p.y, -p.z * zSign);   // profondità
 // Riduce la profondità "avanti/indietro" RISPETTO AL CORPO (non alla camera):
 // l'inclinazione in avanti viene smorzata, ma le rotazioni del busto restano intere.
 // Restituisce P (profondità piena: testa, piedi) e V (smorzata: busto, arti).
+// Info 2D dell'ultimo frame: { l2: landmark normalizzati, aspect: larghezza/altezza }
+let lastInfo = null, yawFix = false, lastYawDbg = '';
+
+// Rotazione del corpo attorno alla verticale stimata dallo scheletro 2D.
+// 0 = guarda la camera, +90° = guarda verso destra nell'immagine.
+function yawFrom2D(l2, aspect, yawMp){
+  const X = p => p.x * aspect;
+  const sw = (X(l2[11]) - X(l2[12])) + (X(l2[23]) - X(l2[24])) * 0.5;   // >0 se frontale
+  const shM = { x: (X(l2[11]) + X(l2[12])) / 2, y: (l2[11].y + l2[12].y) / 2 };
+  const hiM = { x: (X(l2[23]) + X(l2[24])) / 2, y: (l2[23].y + l2[24].y) / 2 };
+  const th = Math.hypot(shM.x - hiM.x, shM.y - hiM.y);
+  if (th < 1e-4) return null;
+  const c = Math.max(-1, Math.min(1, sw / 1.5 / th / SHOULDER_RATIO));   // coseno con segno (fronte/retro)
+  // lato: naso rispetto al centro delle orecchie; se ambiguo usa la stima di MediaPipe
+  const dn = X(l2[0]) - (X(l2[7]) + X(l2[8])) / 2;
+  const side = Math.abs(dn) > th * 0.04 ? Math.sign(dn) : (Math.sign(Math.sin(yawMp)) || 1);
+  return Math.atan2(side * Math.sqrt(1 - c * c), c);
+}
+
 function bodyPoints(lm){
   const P = lm.map(toVraw);
   const hipC = P[23].clone().add(P[24]).multiplyScalar(.5);
+  if (yawFix && lastInfo) {
+    const Xr = P[23].clone().sub(P[24]).add(P[11].clone().sub(P[12]));
+    const yawMp = Math.atan2(-Xr.z, Xr.x);
+    const yaw2 = yawFrom2D(lastInfo.l2, lastInfo.aspect, yawMp);
+    if (yaw2 !== null) {
+      let d = yaw2 - yawMp; d = Math.atan2(Math.sin(d), Math.cos(d));
+      const Y = new THREE.Vector3(0, 1, 0);
+      P.forEach(p => p.sub(hipC).applyAxisAngle(Y, d).add(hipC));
+      lastYawDbg = `rot. MP ${Math.round(yawMp * 57.3)}° → 2D ${Math.round(yaw2 * 57.3)}°`;
+    }
+  }
   const X = P[23].clone().sub(P[24]).add(P[11].clone().sub(P[12]));
   X.y = 0;
   if (X.lengthSq() < 1e-8) return { P, V: P.map(p => p.clone()) };
@@ -387,7 +419,7 @@ function resetAll(){
   $('btn-elabora').disabled = true;
   $('status-file').textContent = 'nessun file';
   $('status-source').textContent = 'nessuna sorgente';
-  lastLm = null;
+  lastLm = null; lastInfo = null;
   clearProcMesh();
   if (mannequin) { resetPose(); groundModel(); }
   $('viewer-hint').textContent = mannequin ? MODEL_NAME + ' · pronto' : 'pronto';
@@ -407,18 +439,18 @@ async function avviaAnalisi(){
     showProgress(false);
     if (!r.worldLandmarks?.length) { clearOverlay(); alert('Nessuna persona rilevata.'); return; }
     drawOverlay(r.landmarks[0], img);
-    applyPose(r.worldLandmarks[0]);
+    applyPose(r.worldLandmarks[0], { l2: r.landmarks[0], aspect: img.naturalWidth / img.naturalHeight });
   } catch (e) { showProgress(false); console.error(e); alert('Errore: ' + e.message); }
 }
 
 // ── Loop video / webcam ───────────────────────────────────────
-let loopId = null, lastVidTime = -1, lastTs = 0, smoothed = null;
+let loopId = null, lastVidTime = -1, lastTs = 0;
 
 function startLoop(){
   stopLoop();
   const vid = $('main-preview-vid');
   if (!camStream) vid.play().catch(() => {});
-  smoothed = null; lastVidTime = -1;
+  smooth2.v = null; smooth3.v = null; lastVidTime = -1;
   $('fps-badge').style.display = 'block';
   $('viewer-hint').textContent = camStream ? 'live webcam' : 'live video';
   let fpsC = 0, fpsT = performance.now();
@@ -432,7 +464,8 @@ function startLoop(){
     try { r = mpVid.detectForVideo(vid, ts); } catch (e) { console.warn('[MP]', e); return; }
     if (r.worldLandmarks?.length) {
       drawOverlay(r.landmarks[0], vid);
-      applyPose(smoothLandmarks(r.worldLandmarks[0]));
+      const s2 = smoothLandmarks(r.landmarks[0], smooth2);
+      applyPose(smoothLandmarks(r.worldLandmarks[0], smooth3), { l2: s2, aspect: vid.videoWidth / vid.videoHeight });
     } else clearOverlay();
     fpsC++;
     const now = performance.now();
@@ -448,14 +481,15 @@ function stopLoop(){
   if (!camStream && vid) vid.pause();
 }
 
-function smoothLandmarks(lm){
-  if (!smoothed) { smoothed = lm.map(p => ({ x: p.x, y: p.y, z: p.z })); return smoothed; }
+const smooth2 = { v: null }, smooth3 = { v: null };   // stato smoothing 2D e 3D
+function smoothLandmarks(lm, st){
+  if (!st.v) { st.v = lm.map(p => ({ x: p.x, y: p.y, z: p.z })); return st.v; }
   for (let i = 0; i < lm.length; i++) {
-    smoothed[i].x += (lm[i].x - smoothed[i].x) * SMOOTH;
-    smoothed[i].y += (lm[i].y - smoothed[i].y) * SMOOTH;
-    smoothed[i].z += (lm[i].z - smoothed[i].z) * SMOOTH;
+    st.v[i].x += (lm[i].x - st.v[i].x) * SMOOTH;
+    st.v[i].y += (lm[i].y - st.v[i].y) * SMOOTH;
+    st.v[i].z += (lm[i].z - st.v[i].z) * SMOOTH;
   }
-  return smoothed;
+  return st.v;
 }
 
 function showProgress(v){ $('progress-wrap').style.display = v ? 'flex' : 'none'; }
@@ -777,14 +811,15 @@ function applyPoseMannequin(lm){
   groundModel();
 }
 
-function applyPose(lm){
+function applyPose(lm, info){
   lastLm = lm;
+  if (info !== undefined) lastInfo = info;
   try {
     if (currentMode === 'mannequin') applyPoseMannequin(lm);
     else buildProcMesh(lm);
     updateMp3d(lm);
     $('viewer-empty').style.display = 'none';
-    if (!loopId) $('viewer-hint').textContent = 'posa applicata';
+    if (!loopId) $('viewer-hint').textContent = 'posa applicata' + (lastYawDbg ? ' · ' + lastYawDbg : '');
   } catch (e) {
     console.error('[applyPose]', e);
     $('viewer-hint').textContent = 'errore posa (vedi console)';
@@ -811,6 +846,7 @@ $('z-scale').addEventListener('input', e => {
   zScale = +e.target.value; $('z-val').textContent = zScale.toFixed(2);
   if (lastLm) applyPose(lastLm);
 });
+$('yaw-fix').addEventListener('change', e => { yawFix = e.target.checked; lastYawDbg = ''; if (lastLm) applyPose(lastLm); });
 $('z-invert').addEventListener('change', e => { zSign = e.target.checked ? -1 : 1; if (lastLm) applyPose(lastLm); });
 
 // ── Punti MediaPipe 3D (debug): mostra i dati grezzi sovrapposti al modello
