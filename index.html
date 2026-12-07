@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Modello 3D — v4.7-RICOSTRUZIONE</title>
+  <title>Modello 3D — v5.0-ACCESSO</title>
   <script type="importmap">
   {
     "imports": {
@@ -82,9 +82,77 @@
     .statusbar{background:#fff;border-top:1px solid #aaa;padding:6px 16px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0;}
     .status-item{font-size:12px;font-weight:600;color:#333;}
     #file-input{display:none;}
+
+    /* ── Login / schermate ── */
+    #app-view{display:none;flex-direction:column;flex:1;min-height:0;}
+    body.view-app #app-view{display:flex;}
+    #home-view,#admin-view{display:none;position:fixed;inset:0;overflow:hidden;background:#0d0d1a;z-index:50;}
+    body.view-home #home-view{display:block;}
+    body.view-admin #admin-view{display:block;}
+    .scene{position:absolute;inset:0;pointer-events:none;user-select:none;}
+    .scene .sky{position:absolute;inset:0 0 50% 0;background:linear-gradient(#0a0a16,#0d0d1a);}
+    .scene .floor-wrap{position:absolute;left:0;right:0;top:50%;bottom:0;perspective:520px;perspective-origin:50% 0;overflow:hidden;background:#0a0a18;}
+    .scene .floor{position:absolute;left:-60%;right:-60%;top:0;height:260%;transform-origin:50% 0;transform:rotateX(72deg);
+      background-color:#14142a;
+      background-image:linear-gradient(#2a2a66 1.5px,transparent 1.5px),linear-gradient(90deg,#2a2a66 1.5px,transparent 1.5px),
+                       linear-gradient(#1a1a44 1px,transparent 1px),linear-gradient(90deg,#1a1a44 1px,transparent 1px);
+      background-size:160px 160px,160px 160px,40px 40px,40px 40px;background-position:center top;}
+    .scene .fog{position:absolute;left:0;right:0;top:50%;height:38%;background:linear-gradient(#0d0d1a 0%,rgba(13,13,26,.85) 30%,rgba(13,13,26,0) 100%);}
+    .center-wrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;}
+    .login-card{width:min(360px,100%);background:rgba(16,16,36,.78);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:28px 26px 24px;box-shadow:0 10px 40px rgba(0,0,0,.5);backdrop-filter:blur(6px);color:#eee;}
+    .login-card .lg-logo{display:flex;align-items:center;justify-content:center;gap:10px;font-size:20px;font-weight:700;margin-bottom:4px;}
+    .login-card .lg-logo svg{width:28px;height:28px;color:#008ead;}
+    .login-card .lg-sub{text-align:center;font-size:12px;color:#9aa;margin-bottom:20px;}
+    .login-card label{display:block;font-size:11px;font-weight:700;letter-spacing:.5px;color:#aab;margin:12px 0 5px;}
+    .login-card input{width:100%;padding:10px 12px;border-radius:8px;border:1.5px solid #3a3a66;background:rgba(0,0,0,.35);color:#fff;font-size:14px;outline:none;}
+    .login-card input:focus{border-color:#008ead;}
+    .login-card .lg-btn{width:100%;margin-top:20px;padding:11px;border-radius:8px;border:1.5px solid #006f8a;background:#008ead;color:#fff;font-size:14px;font-weight:700;cursor:pointer;}
+    .login-card .lg-btn:hover{background:#007a99;}
+    .login-card .lg-btn:disabled{background:#556;border-color:#445;cursor:wait;}
+    #login-error{min-height:18px;margin-top:12px;font-size:12px;font-weight:600;color:#ff7a7a;text-align:center;}
+    .credits{position:absolute;right:16px;bottom:16px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:9px 14px;color:#dde;font-size:12px;line-height:1.55;text-align:right;backdrop-filter:blur(4px);}
+    .credits b{font-weight:700;color:#fff;}
+    .credits span{display:block;color:#9ab;}
+    .admin-card{text-align:center;}
+    .admin-card .lg-btn{margin-top:18px;}
   </style>
 </head>
-<body>
+<body class="view-home">
+
+<!-- ═════ HOME / ACCESSO ═════ -->
+<div id="home-view">
+  <div class="scene"><div class="sky"></div><div class="floor-wrap"><div class="floor"></div></div><div class="fog"></div></div>
+  <div class="center-wrap">
+    <form class="login-card" id="login-form" autocomplete="off">
+      <div class="lg-logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+        Modello 3D
+      </div>
+      <div class="lg-sub">Accedi per continuare</div>
+      <label for="login-user">NOME</label>
+      <input id="login-user" type="text" autocapitalize="off" spellcheck="false" required>
+      <label for="login-pass">PASSWORD</label>
+      <input id="login-pass" type="password" required>
+      <button class="lg-btn" id="login-btn" type="submit">Accedi</button>
+      <div id="login-error" role="alert"></div>
+    </form>
+  </div>
+  <div class="credits"><b>Realizzato da Lorenzo Battù &amp; Claude.ai</b><span>in collaborazione con Asia Bailo</span></div>
+</div>
+
+<!-- ═════ SCHERMATA ADMIN (vuota per ora) ═════ -->
+<div id="admin-view">
+  <div class="scene"><div class="sky"></div><div class="floor-wrap"><div class="floor"></div></div><div class="fog"></div></div>
+  <div class="center-wrap">
+    <div class="login-card admin-card">
+      <div class="lg-logo">Area admin</div>
+      <div class="lg-sub">Schermata in costruzione</div>
+      <button class="lg-btn" id="admin-back" type="button">← Torna alla home</button>
+    </div>
+  </div>
+</div>
+
+<div id="app-view">
 
 <div class="topbar">
   <div class="logo">
@@ -96,6 +164,7 @@
   <span class="topbar-sub" id="version-label">—</span>
   <div class="topbar-right">
     <div class="st-badge"><div class="st-dot" id="mp-dot"></div><span id="mp-label">AI in attesa</span></div>
+    <button class="btn" id="btn-esci" title="Torna alla home">⎋ Esci</button>
     <button class="btn" id="btn-webcam">📷 Webcam</button>
     <button class="btn" id="btn-rimuovi">🗑 Rimuovi</button>
     <button class="btn btn-primary" id="btn-elabora" disabled>▶ Analizza</button>
@@ -184,7 +253,54 @@
   <div class="status-item" id="status-model">—</div>
 </div>
 
+</div><!-- /app-view -->
+
 <input type="file" id="file-input" accept="image/*,video/*" multiple>
+
+
+<script>
+// ── Accesso (solo lato browser: serve come ingresso, non come vera protezione) ──
+(function(){
+  const USERS = {
+    'a85c1e1008c1fab7699dc67986c77b1e815007beb531f7c18e139ff8bab0ecd7': 'app',
+    'bbf88d171cbae38ac21c11608e210199ae039940075e750b14b7ef943c9c324a': 'admin'
+  };
+  const KEY = 'modello3d-sessione';
+  const body = document.body;
+  const get = () => { try { return sessionStorage.getItem(KEY); } catch (e) { return null; } };
+  const set = v => { try { v ? sessionStorage.setItem(KEY, v) : sessionStorage.removeItem(KEY); } catch (e) {} };
+  async function sha256(t){
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+    return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
+  }
+  function show(view){
+    body.classList.remove('view-home', 'view-app', 'view-admin');
+    body.classList.add('view-' + view);
+    if (view === 'app') window.dispatchEvent(new Event('resize'));
+    window.dispatchEvent(new CustomEvent('viewchange', { detail: view }));
+  }
+  function logout(){ set(null); $err(''); document.getElementById('login-pass').value = ''; show('home'); }
+  const $err = t => { document.getElementById('login-error').textContent = t; };
+
+  document.getElementById('login-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = document.getElementById('login-btn'); btn.disabled = true; $err('');
+    try {
+      if (!(crypto && crypto.subtle)) throw new Error('nocrypto');
+      const u = document.getElementById('login-user').value.trim().toLowerCase();
+      const p = document.getElementById('login-pass').value;
+      const role = USERS[await sha256(u + ':' + p)];
+      if (role) { set(role); document.getElementById('login-pass').value = ''; show(role); }
+      else $err('Nome o password non corretti.');
+    } catch (err) { $err('Accesso non disponibile: serve una connessione sicura (HTTPS).'); }
+    btn.disabled = false;
+  });
+  document.getElementById('admin-back').addEventListener('click', logout);
+  document.getElementById('btn-esci').addEventListener('click', logout);
+  window.addEventListener('pageshow', () => show(get() || 'home'));
+  show(get() || 'home');
+})();
+</script>
 
 <script type="module">
 import * as THREE from 'three';
@@ -196,7 +312,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 // ══════════════════════════════════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════════════════════════════════
-const VERSION       = 'v4.7-RICOSTRUZIONE';
+const VERSION       = 'v5.0-ACCESSO';
 // Modello di default; si può cambiare con ?model=Mannequin.glb nell'indirizzo
 const MODEL_URL     = new URLSearchParams(location.search).get('model') || './Ybot.glb';
 const MODEL_NAME    = MODEL_URL.split('/').pop().replace(/\.glb$/i, '');
@@ -1076,7 +1192,12 @@ function buildProcMesh(lm){
 //  AVVIO
 // ══════════════════════════════════════════════════════════════
 initViewer();
-setTimeout(() => initMediaPipe().catch(() => {}), 800);
+const startMp = () => setTimeout(() => initMediaPipe().catch(() => {}), 800);
+if (document.body.classList.contains('view-app')) startMp();
+window.addEventListener('viewchange', e => {
+  if (e.detail === 'app') startMp();
+  else { try { resetAll(); } catch (err) {} }
+}, false);
 </script>
 </body>
 </html>
