@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Modello 3D — v4.6-PROFILO</title>
+  <title>Modello 3D — v4.7-RICOSTRUZIONE</title>
   <script type="importmap">
   {
     "imports": {
@@ -166,6 +166,7 @@
         <label>Profondità corpo <input type="range" id="z-scale" min="0" max="1.5" step="0.05" value="0.25"> <span id="z-val">0.25</span></label>
         <label><input type="checkbox" id="z-invert"> Inverti Z</label>
         <label><input type="checkbox" id="yaw-fix" checked> Correggi profilo da 2D</label>
+        <label><input type="checkbox" id="refine-on"> Correggi profondità (ossa)</label>
       </div>
       <div class="viewer-hint-3d">sinistro ruota · destro sposta · rotella zoom</div>
       <div class="material-bar">
@@ -195,7 +196,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 // ══════════════════════════════════════════════════════════════
 //  CONFIG
 // ══════════════════════════════════════════════════════════════
-const VERSION       = 'v4.6-PROFILO';
+const VERSION       = 'v4.7-RICOSTRUZIONE';
 // Modello di default; si può cambiare con ?model=Mannequin.glb nell'indirizzo
 const MODEL_URL     = new URLSearchParams(location.search).get('model') || './Ybot.glb';
 const MODEL_NAME    = MODEL_URL.split('/').pop().replace(/\.glb$/i, '');
@@ -257,7 +258,7 @@ function bodyPoints(lm){
   if (X.lengthSq() < 1e-8) return { P, V: P.map(p => p.clone()) };
   X.normalize();
   const F = new THREE.Vector3().crossVectors(X, new THREE.Vector3(0, 1, 0)); // avanti della persona
-  const k = 1 - zScale;
+  const k = lastRefined ? 0 : 1 - zScale;   // con la profondità corretta non si smorza più
   const V = P.map(p => p.clone().addScaledVector(F, -p.clone().sub(hipC).dot(F) * k));
   return { P, V };
 }
@@ -665,6 +666,7 @@ function setupMannequin(root){
   } else console.warn('[Mannequin] ossa testa/piedi non trovate: scala non calcolata');
 
   captureBindPose();
+  computeSegLen();
   groundModel();
 
   // centra in X/Z sui fianchi
@@ -756,6 +758,89 @@ function frameDelta(rest, x, y){
   return frameQuat(x, y).multiply(rest.clone().invert());
 }
 
+
+// ══════════════════════════════════════════════════════════════
+//  CORREZIONE DELLA PROFONDITÀ (2D + lunghezze delle ossa)
+//  Il 2D di MediaPipe è affidabile, la Z no. Se un osso lungo L appare lungo l
+//  nell'immagine, la sua profondità è sqrt(L² − l²). Il segno (avanti/indietro)
+//  si prende da MediaPipe. Si integra lungo la catena bacino → busto → arti.
+// ══════════════════════════════════════════════════════════════
+let segLen = null, refineOn = false, lastRefined = false, lastRefineDbg = '';
+
+function computeSegLen(){
+  const g = n => B(n) ? wpos(B(n)) : null;
+  const d = (a, b) => (g(a) && g(b)) ? g(a).distanceTo(g(b)) : null;
+  const hipMid = g('LeftUpLeg') && g('RightUpLeg') ? g('LeftUpLeg').add(g('RightUpLeg')).multiplyScalar(.5) : null;
+  const shMid  = g('LeftArm')   && g('RightArm')   ? g('LeftArm').add(g('RightArm')).multiplyScalar(.5)     : null;
+  const L = {
+    upArm: d('LeftArm', 'LeftForeArm'), foreArm: d('LeftForeArm', 'LeftHand'),
+    thigh: d('LeftUpLeg', 'LeftLeg'),   shin: d('LeftLeg', 'LeftFoot'),
+    shW: d('LeftArm', 'RightArm'),      hipW: d('LeftUpLeg', 'RightUpLeg'),
+    torso: hipMid && shMid ? hipMid.distanceTo(shMid) : null
+  };
+  segLen = Object.values(L).every(v => v > 1e-4) ? L : null;
+  console.log('[REFINE] lunghezze ossa:', segLen ? Object.entries(segLen).map(([k, v]) => k + ' ' + v.toFixed(3)).join(', ') : 'non disponibili');
+}
+
+// lm: landmark 3D MediaPipe (world); info: { l2, aspect }. Restituisce nuovi landmark 3D.
+function refineDepth(lm, info, L){
+  if (!L || !info) return null;
+  const l2 = info.l2, asp = info.aspect;
+  const p2 = i => ({ x: l2[i].x * asp, y: l2[i].y });
+  const mid2 = (a, b) => ({ x: (p2(a).x + p2(b).x) / 2, y: (p2(a).y + p2(b).y) / 2 });
+  const hip2 = mid2(23, 24), sh2 = mid2(11, 12);
+  const mz = i => lm[i].z;                                        // profondità grezza MediaPipe
+  const len2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  // segmenti: [lunghezza 3D vera, lunghezza 2D]
+  const segs = [
+    [L.upArm, len2(p2(11), p2(13))], [L.foreArm, len2(p2(13), p2(15))],
+    [L.upArm, len2(p2(12), p2(14))], [L.foreArm, len2(p2(14), p2(16))],
+    [L.thigh, len2(p2(23), p2(25))], [L.shin, len2(p2(25), p2(27))],
+    [L.thigh, len2(p2(24), p2(26))], [L.shin, len2(p2(26), p2(28))],
+    [L.torso, len2(hip2, sh2)]
+  ];
+  // scala (unità immagine per metro): il segmento più "di taglio" rispetto alla camera la dà meglio
+  const s = Math.max(...segs.map(([Lm, l]) => l / Lm));
+  if (!(s > 1e-4)) return null;
+
+  const dz = (Lm, l) => Math.sqrt(Math.max(0, Lm * Lm - (l / s) * (l / s)));
+  const sg = (a, b) => (mz(a) - mz(b)) >= 0 ? 1 : -1;            // segno da MediaPipe
+  const sgM = (a, b, c, e) => ((mz(a) + mz(b)) / 2 - (mz(c) + mz(e)) / 2) >= 0 ? 1 : -1;
+
+  const Z = new Array(33).fill(0);
+  // bacino: centro a 0, anche a ±
+  const hw = dz(L.hipW, len2(p2(23), p2(24))) / 2, sh = sg(23, 24);
+  Z[23] = sh * hw; Z[24] = -sh * hw;
+  // busto
+  const zSh = sgM(11, 12, 23, 24) * dz(L.torso, len2(hip2, sh2));
+  const sw = dz(L.shW, len2(p2(11), p2(12))) / 2, ss = sg(11, 12);
+  Z[11] = zSh + ss * sw; Z[12] = zSh - ss * sw;
+  // arti
+  const chain = (par, ch, Lm) => { Z[ch] = Z[par] + sg(ch, par) * dz(Lm, len2(p2(par), p2(ch))); };
+  chain(11, 13, L.upArm); chain(13, 15, L.foreArm);
+  chain(12, 14, L.upArm); chain(14, 16, L.foreArm);
+  chain(23, 25, L.thigh); chain(25, 27, L.shin);
+  chain(24, 26, L.thigh); chain(26, 28, L.shin);
+
+  // nuovi landmark: x,y dal 2D in metri (origine centro bacino), z dalla catena
+  const out = lm.map(p => ({ x: p.x, y: p.y, z: p.z }));
+  for (const i of [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) {
+    out[i] = { x: (p2(i).x - hip2.x) / s, y: (p2(i).y - hip2.y) / s, z: Z[i] };
+  }
+  // estremità (testa, mani, piedi): si tiene lo scostamento grezzo dal loro genitore
+  const attach = (ids, par) => ids.forEach(i => {
+    out[i] = { x: out[par].x + (lm[i].x - lm[par].x), y: out[par].y + (lm[i].y - lm[par].y), z: out[par].z + (lm[i].z - lm[par].z) };
+  });
+  const shMidOut = { x: (out[11].x + out[12].x) / 2, y: (out[11].y + out[12].y) / 2, z: (out[11].z + out[12].z) / 2 };
+  const shMidRaw = { x: (lm[11].x + lm[12].x) / 2, y: (lm[11].y + lm[12].y) / 2, z: (lm[11].z + lm[12].z) / 2 };
+  for (let i = 0; i <= 10; i++) out[i] = { x: shMidOut.x + lm[i].x - shMidRaw.x, y: shMidOut.y + lm[i].y - shMidRaw.y, z: shMidOut.z + lm[i].z - shMidRaw.z };
+  attach([17, 19, 21], 15); attach([18, 20, 22], 16);
+  attach([29, 31], 27);     attach([30, 32], 28);
+  lastRefineDbg = 'scala ' + s.toFixed(2);
+  return out;
+}
+
 function applyPoseMannequin(lm){
   if (!mannequin) return;
   resetPose();
@@ -812,15 +897,18 @@ function applyPoseMannequin(lm){
   groundModel();
 }
 
-function applyPose(lm, info){
-  lastLm = lm;
+function applyPose(lmRaw, info){
+  lastLm = lmRaw;
   if (info !== undefined) lastInfo = info;
+  let lm = lmRaw;
+  lastRefined = false;
+  if (refineOn && lastInfo) { const r = refineDepth(lmRaw, lastInfo, segLen); if (r) { lm = r; lastRefined = true; } }
   try {
     if (currentMode === 'mannequin') applyPoseMannequin(lm);
     else buildProcMesh(lm);
     updateMp3d(lm);
     $('viewer-empty').style.display = 'none';
-    if (!loopId) $('viewer-hint').textContent = 'posa applicata' + (lastYawDbg ? ' · ' + lastYawDbg : '');
+    if (!loopId) $('viewer-hint').textContent = 'posa applicata' + (lastRefined ? ' · profondità corretta' : '') + (lastYawDbg ? ' · ' + lastYawDbg : '');
   } catch (e) {
     console.error('[applyPose]', e);
     $('viewer-hint').textContent = 'errore posa (vedi console)';
@@ -847,6 +935,7 @@ $('z-scale').addEventListener('input', e => {
   zScale = +e.target.value; $('z-val').textContent = zScale.toFixed(2);
   if (lastLm) applyPose(lastLm);
 });
+$('refine-on').addEventListener('change', e => { refineOn = e.target.checked; if (lastLm) applyPose(lastLm); });
 $('yaw-fix').addEventListener('change', e => { yawFix = e.target.checked; lastYawDbg = ''; if (lastLm) applyPose(lastLm); });
 $('z-invert').addEventListener('change', e => { zSign = e.target.checked ? -1 : 1; if (lastLm) applyPose(lastLm); });
 
